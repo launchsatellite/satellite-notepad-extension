@@ -1,5 +1,5 @@
 // An approximation of Satellite's /_satellite/view.js for working in a browser with npm run dev.
-// The store lives in localStorage, the project is made up and the bar at the bottom switches the
+// The store lives in localStorage, the two projects are made up and the bar at the bottom left switches the
 // theme and the project. Satellite serves the real runtime to every view, so check there too.
 
 import type {
@@ -16,10 +16,18 @@ type Listener<T> = (value: T) => void;
 
 const prefix = `satellite-mock:${manifest.id}:`;
 const namePattern = /^[a-z0-9][a-z0-9._-]{0,59}\.(md|json|txt)$/;
-const project = { id: "00000000-0000-4000-8000-000000000001", name: "Orbit", folder: "/orbit" };
-const workspace = { name: "main", folder: "/orbit", branch: "main" };
+const projects = [
+  { id: "00000000-0000-4000-8000-000000000001", name: "Orbit", folder: "/orbit" },
+  { id: "00000000-0000-4000-8000-000000000002", name: "Relay", folder: "/relay" },
+];
 
-let context: SatelliteContext = { project, workspace };
+function contextFor(id: string | null): SatelliteContext {
+  const project = projects.find((each) => each.id === id) ?? null;
+  if (project === null) return { project: null, workspace: null };
+  return { project, workspace: { name: "main", folder: project.folder, branch: "main" } };
+}
+
+let context: SatelliteContext = contextFor(projects[0]?.id ?? null);
 let theme: SatelliteTheme = {
   type: localStorage.getItem(`${prefix}theme`) === "light" ? "light" : "dark",
 };
@@ -41,6 +49,9 @@ function key(name: string, options?: StoreOptions): string {
   if (options?.shared) return `${prefix}shared/${name}`;
   const projectId = options?.project ?? context.project?.id;
   if (projectId === undefined) throw fail("no-project", "No project is selected.");
+  if (!projects.some((each) => each.id === projectId)) {
+    throw fail("not-found", `No project has the id ${projectId}.`);
+  }
   return `${prefix}${projectId}/${name}`;
 }
 
@@ -52,17 +63,24 @@ function drawBar(): void {
   const bar = document.createElement("div");
   bar.setAttribute(
     "style",
-    "position:fixed;inset:auto 8px 8px auto;display:flex;gap:6px;z-index:9",
+    "position:fixed;inset:auto auto 8px 8px;display:flex;align-items:center;gap:6px;z-index:9",
   );
   const note = document.createElement("span");
   note.className = "sat-label";
-  note.textContent = "Mock of Satellite, approximate";
+  note.textContent = "Mock, approximate";
   const themeButton = document.createElement("button");
-  const projectButton = document.createElement("button");
-  for (const button of [themeButton, projectButton]) button.className = "sat-button sat-small";
+  themeButton.className = "sat-button sat-small";
+  const picker = document.createElement("select");
+  picker.className = "sat-input";
+  picker.setAttribute("aria-label", "Project");
+  picker.style.height = "24px";
+  picker.style.padding = "0 6px";
+  for (const { id, name } of [...projects, { id: "", name: "No project" }]) {
+    picker.append(new Option(name, id));
+  }
+  picker.value = context.project?.id ?? "";
   const label = () => {
     themeButton.textContent = theme.type === "dark" ? "Light" : "Dark";
-    projectButton.textContent = context.project ? "No project" : "Orbit";
   };
   themeButton.addEventListener("click", () => {
     theme = { type: theme.type === "dark" ? "light" : "dark" };
@@ -71,13 +89,12 @@ function drawBar(): void {
     themeListeners.forEach((listener) => listener(theme));
     label();
   });
-  projectButton.addEventListener("click", () => {
-    context = context.project ? { project: null, workspace: null } : { project, workspace };
+  picker.addEventListener("change", () => {
+    context = contextFor(picker.value || null);
     contextListeners.forEach((listener) => listener(context));
-    label();
   });
   label();
-  bar.append(note, themeButton, projectButton);
+  bar.append(note, themeButton, picker);
   document.body.append(bar);
 }
 
