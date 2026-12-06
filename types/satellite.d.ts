@@ -68,8 +68,11 @@ export interface Satellite {
   theme(): SatelliteTheme;
   onTheme(listener: (theme: SatelliteTheme) => void): Unsubscribe; // tokens are already applied when it fires
   store: SatelliteStore;
-  copy(text: string): Promise<void>;
+  copy(text: string): Promise<void>; // only right after a press inside this view, once per press, else "refused"
   open(url: string): Promise<void>; // http or https only, Satellite asks the person first
+  // Called before the view unloads (hidden or closed). Satellite waits until every returned promise
+  // settles, or one second, then removes the frame. Use it to flush unsaved work.
+  onHide(listener: () => void | Promise<void>): Unsubscribe;
   helper: SatelliteHelper | null; // null when the manifest declares no helper
 }
 

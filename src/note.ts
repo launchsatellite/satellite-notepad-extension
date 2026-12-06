@@ -8,7 +8,6 @@ export type Status = "no-project" | "loading" | "ready" | "saved" | "unsaved" | 
 export interface NoteEditor {
   text(): string;
   replace(text: string): void;
-  focused(): boolean;
 }
 
 export interface NoteOptions {
@@ -18,7 +17,7 @@ export interface NoteOptions {
 }
 
 // Every read and write names its project, so a save that lands after a switch still goes to the
-// note it was typed in. A save that fails after the switch keeps its text here until that
+// note it was typed in. A change on disk never replaces unsaved typing, the next save wins. A save that fails after the switch keeps its text here until that
 // project comes back.
 export function createNote({ store, editor, onStatus }: NoteOptions) {
   let project: string | null | undefined;
@@ -93,7 +92,7 @@ export function createNote({ store, editor, onStatus }: NoteOptions) {
 
   function storeChanged(change: StoreChange) {
     if (change.name !== NOTE || change.shared || !project || change.project !== project) return;
-    if (dirty || editor.focused()) return;
+    if (dirty) return;
     void load(project);
   }
 

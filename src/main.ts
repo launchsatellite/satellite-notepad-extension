@@ -73,19 +73,14 @@ async function start() {
 
   const note = createNote({
     store: satellite.store,
-    editor: { text: () => view.state.doc.toString(), replace: reset, focused: () => view.hasFocus },
+    editor: { text: () => view.state.doc.toString(), replace: reset },
     onStatus: show,
   });
 
   satellite.onContext((context) => note.open(context.project?.id ?? null));
   satellite.store.onChange((change) => note.storeChanged(change));
-  const flush = () => void note.flush();
-  document.addEventListener(
-    "visibilitychange",
-    () => document.visibilityState === "hidden" && flush(),
-  );
-  window.addEventListener("pagehide", flush);
-  window.addEventListener("blur", flush);
+  satellite.onHide(() => note.flush());
+  window.addEventListener("blur", () => void note.flush());
   note.open((await satellite.context()).project?.id ?? null);
 }
 

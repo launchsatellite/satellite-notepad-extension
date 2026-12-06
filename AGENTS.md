@@ -41,7 +41,7 @@ npm run check     # format, typecheck, tests and build, as CI runs it
 - **The manifest stays strict.** Only the fields the contract names, ids and paths as it states them. `npm test` checks it.
 - **No helper.** Notepad is a view alone. A change that needs a helper or the network is a product decision for the maintainer.
 - **Dependencies.** Latest stable versions checked with `npm view`, exact pins, and a runtime library only when it pays for its size.
-- **The note is the person's.** Never lose typing. Every read and write names its project, saves wait 500ms after the last change and flush when the page hides, and a reload never replaces text the cursor is in.
+- **The note is the person's.** Never lose typing. Every read and write names its project, saves wait 500ms after the last change and flush in `satellite.onHide` and before a project switch, and a change on disk never replaces unsaved typing.
 - **No live preview library.** The preview walks CodeMirror's syntax tree itself and stays small enough to read in one sitting.
 - **Tests only where they pay**, for the preview's decisions, the task toggle and save timing, and logic a quick run would miss. Prove the rest in a browser and in Satellite.
 

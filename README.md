@@ -14,7 +14,7 @@ A newer release shows as **Update to** its version on Notepad's row and installs
 
 - **One note per project.** The note is `note.md` in Notepad's data folder for that project, `~/.satellite/extensions/satellite.notepad/data/<project-id>/`, a plain markdown file any editor opens. It never touches your repository, and it moves to the Trash with its project.
 - **Saving.** Notepad saves half a second after you stop typing and when the view hides. A save always lands in the note it was typed in, even after you switch projects.
-- **Changes on disk.** Edit `note.md` elsewhere and Notepad picks it up, unless your cursor is in the note.
+- **Changes on disk.** Edit `note.md` elsewhere and Notepad picks it up. While something you typed is still unsaved it keeps your text, and your next save wins.
 - **Links.** Cmd-click, or Ctrl-click on Windows and Linux, opens a link through Satellite, which asks you first.
 - **Nothing else.** Notepad has no network and no helper, and it never sends your note to an agent. Copy what you want to hand over.
 

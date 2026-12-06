@@ -15,7 +15,7 @@ function setup() {
       files.set(`${options?.project}/${name}`, text);
     }),
   };
-  const editor = { value: "", hasFocus: false };
+  const editor = { value: "" };
   const statuses: Status[] = [];
   const note = createNote({
     store,
@@ -24,7 +24,6 @@ function setup() {
       replace: (text) => {
         editor.value = text;
       },
-      focused: () => editor.hasFocus,
     },
     onStatus: (status) => statuses.push(status),
   });
@@ -127,16 +126,11 @@ describe("saving", () => {
 });
 
 describe("changes on disk", () => {
-  it("reloads its own note unless the cursor is in it", async () => {
+  it("reloads its own note while nothing typed is unsaved", async () => {
     const t = setup();
     t.note.open("alpha");
     await vi.runAllTimersAsync();
     t.files.set(`alpha/${NOTE}`, "from disk");
-    t.editor.hasFocus = true;
-    t.note.storeChanged({ name: NOTE, shared: false, project: "alpha" });
-    await vi.runAllTimersAsync();
-    expect(t.editor.value).toBe("");
-    t.editor.hasFocus = false;
     t.note.storeChanged({ name: "other.md", shared: false, project: "alpha" });
     t.note.storeChanged({ name: NOTE, shared: true, project: null });
     t.note.storeChanged({ name: NOTE, shared: false, project: "beta" });
@@ -145,5 +139,40 @@ describe("changes on disk", () => {
     t.note.storeChanged({ name: NOTE, shared: false, project: "alpha" });
     await vi.runAllTimersAsync();
     expect(t.editor.value).toBe("from disk");
+  });
+
+  it("keeps unsaved typing over a change on disk, and the next save wins", async () => {
+    const t = setup();
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    t.type("typed");
+    t.files.set(`alpha/${NOTE}`, "from disk");
+    t.note.storeChanged({ name: NOTE, shared: false, project: "alpha" });
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY);
+    expect(t.editor.value).toBe("typed");
+    expect(t.files.get(`alpha/${NOTE}`)).toBe("typed");
+  });
+});
+
+describe("hiding and switching", () => {
+  it("saves to the original project when the switch comes inside the 500ms window", async () => {
+    const t = setup();
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    t.type("alpha words");
+    await vi.advanceTimersByTimeAsync(SAVE_DELAY / 2);
+    t.note.open("beta");
+    await vi.runAllTimersAsync();
+    expect(t.writes).toEqual([{ project: "alpha", text: "alpha words" }]);
+  });
+
+  it("flushes the pending save in the promise onHide gets", async () => {
+    const t = setup();
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    t.type("last words");
+    const onHide = () => t.note.flush();
+    await onHide();
+    expect(t.writes).toEqual([{ project: "alpha", text: "last words" }]);
   });
 });

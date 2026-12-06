@@ -34,6 +34,7 @@ let theme: SatelliteTheme = {
 const contextListeners = new Set<Listener<SatelliteContext>>();
 const themeListeners = new Set<Listener<SatelliteTheme>>();
 const storeListeners = new Set<Listener<StoreChange>>();
+const hideListeners = new Set<() => void | Promise<void>>();
 
 function subscribe<T>(listeners: Set<Listener<T>>, listener: Listener<T>): () => void {
   listeners.add(listener);
@@ -129,8 +130,16 @@ const satellite: Satellite = {
     if (!/^https?:\/\//.test(url)) throw fail("refused", "Only http and https open.");
     if (confirm(`Open ${url}?`)) window.open(url, "_blank", "noopener");
   },
+  onHide: (listener) => {
+    hideListeners.add(listener);
+    return () => hideListeners.delete(listener);
+  },
   helper: null,
 };
+
+// Satellite waits for these before it removes the frame. A browser closing the tab doesn't wait,
+// so here they only start.
+window.addEventListener("pagehide", () => hideListeners.forEach((listener) => void listener()));
 
 window.addEventListener("storage", (event) => {
   if (event.key === null || !event.key.startsWith(prefix)) return;
