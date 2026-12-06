@@ -1,0 +1,410 @@
+/*
+  An approximation of Satellite's /_satellite/theme.css for working in a browser with npm run dev.
+  The tokens are Satellite's default dark and light themes, which the real view.js sets live from
+  the theme Satellite shows, curated ones included. The parts below copy the real file, without its
+  bundled fonts, so check the finished view in Satellite itself.
+*/
+
+:root,
+html[data-theme="dark"] {
+  --bg: #08080a;
+  --win: #0c0c0e;
+  --side: #0c0c0e;
+  --raised: #161618;
+  --sel: #18181b;
+  --hover: #131315;
+  --line: #1c1c1f;
+  --ctl: #2e2e33;
+  --fg: #ededea;
+  --fg2: #b4b4b8;
+  --dim: #82828a;
+  --sigfg: #ff5a1f;
+  --add: #15122b;
+  --addfg: #a493ff;
+  --del: #2a130b;
+  --delfg: #ff8a5c;
+  --accent: #6a4bff;
+  --on-accent: #ffffff;
+  --signal: #ff5a1f;
+  --pri-bg: #f4f4f1;
+  --pri-fg: #08080a;
+  --shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+  --volt: #dcff3d;
+  --volt-edge: #dcff3d;
+  --lilac: #c7b9ff;
+  --lilac-edge: #c7b9ff;
+  --working: #6a4bff;
+  --idle: #82828a;
+  --danger: #ff5a1f;
+}
+
+html[data-theme="light"] {
+  --bg: #ffffff;
+  --win: #f1f1ee;
+  --side: #f6f6f3;
+  --raised: #ffffff;
+  --sel: #ecece8;
+  --hover: #f0f0ec;
+  --line: #e7e7e3;
+  --ctl: #d6d6d1;
+  --fg: #0a0a0b;
+  --fg2: #45454b;
+  --dim: #68686f;
+  --sigfg: #be400c;
+  --add: #eeebff;
+  --addfg: #4a2ee0;
+  --del: #ffede6;
+  --delfg: #be400c;
+  --pri-bg: #0a0a0b;
+  --pri-fg: #f4f4f1;
+  --shadow: 0 16px 40px rgb(10 10 11 / 0.12);
+  --volt-edge: #6b7800;
+  --lilac-edge: #8066d6;
+  --idle: #68686f;
+  --danger: #be400c;
+}
+
+:root {
+  --font-sans: "Funnel Sans Variable", system-ui, sans-serif;
+  --font-display: "Funnel Display Variable", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-pixel: "Geist Pixel", ui-monospace, monospace;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+::selection {
+  background-color: var(--selection, color-mix(in srgb, var(--accent) 30%, transparent));
+}
+
+@media not (forced-colors: active) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    min-width: 28px;
+    min-height: 28px;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background-clip: padding-box;
+    background-color: color-mix(in srgb, var(--fg) 20%, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--fg) 35%, transparent);
+  }
+}
+
+.sat-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--ctl);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 600 13px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms,
+    filter 120ms;
+}
+
+.sat-button:hover {
+  background: var(--hover);
+}
+
+.sat-button:active {
+  translate: 0 1px;
+}
+
+.sat-button.sat-primary {
+  border-color: transparent;
+  background: var(--pri-bg);
+  color: var(--pri-fg);
+}
+
+.sat-button.sat-primary:hover {
+  filter: brightness(1.1);
+}
+
+.sat-button.sat-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--fg2);
+}
+
+.sat-button.sat-ghost:hover {
+  background: var(--hover);
+}
+
+.sat-button.sat-danger {
+  color: var(--danger);
+}
+
+.sat-button.sat-small {
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.sat-button:disabled,
+.sat-button[aria-disabled="true"] {
+  opacity: 0.38;
+  cursor: default;
+  translate: none;
+  filter: none;
+}
+
+.sat-button:focus-visible,
+.sat-checkbox:focus-visible,
+.sat-chip:focus-visible,
+.sat-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sat-input,
+.sat-textarea {
+  box-sizing: border-box;
+  border: 1px solid var(--ctl);
+  border-radius: 8px;
+  background: var(--side);
+  color: var(--fg);
+  font: 13px var(--font-sans);
+  outline: none;
+}
+
+.sat-input {
+  height: 32px;
+  padding: 0 12px;
+}
+
+.sat-textarea {
+  min-height: 64px;
+  padding: 6px 12px;
+  resize: vertical;
+}
+
+.sat-input::placeholder,
+.sat-textarea::placeholder {
+  color: var(--dim);
+}
+
+.sat-input:focus,
+.sat-textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.sat-input:disabled,
+.sat-textarea:disabled {
+  opacity: 0.38;
+}
+
+.sat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--fg);
+}
+
+.sat-row:hover {
+  background: var(--hover);
+  color: var(--hover-fg, var(--fg));
+}
+
+.sat-row.is-selected {
+  background: var(--sel);
+  color: var(--sel-fg, var(--fg));
+}
+
+.sat-label {
+  color: var(--fg2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sat-dim {
+  color: var(--dim);
+}
+
+.sat-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sat-heading {
+  margin: 0;
+  color: var(--fg);
+  font: 600 15px var(--font-display);
+}
+
+.sat-empty {
+  padding: 24px 12px;
+  color: var(--dim);
+  text-align: center;
+}
+
+.sat-pixel {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--idle);
+}
+
+.sat-pixel.is-idle {
+  background: var(--idle);
+}
+
+.sat-pixel.is-working {
+  background: var(--working);
+}
+
+.sat-pixel.is-ready {
+  background: var(--volt);
+  box-shadow: inset 0 0 0 1.5px var(--volt-edge);
+}
+
+.sat-pixel.is-done {
+  background: var(--lilac);
+  box-shadow: inset 0 0 0 1.5px var(--lilac-edge);
+}
+
+.sat-pixel.is-needs-you {
+  background: var(--signal);
+  box-shadow: inset 0 0 0 1.5px var(--sigfg);
+}
+
+.sat-checkbox {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--ctl);
+  border-radius: 4px;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.sat-checkbox::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--on-accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  visibility: hidden;
+}
+
+.sat-checkbox:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.sat-checkbox:checked::before {
+  visibility: visible;
+}
+
+.sat-checkbox:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.sat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--ctl);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg2);
+  font: 11.5px var(--font-sans);
+  white-space: nowrap;
+}
+
+button.sat-chip {
+  cursor: pointer;
+}
+
+.sat-chip.is-on {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--sel);
+  color: var(--fg);
+}
+
+.sat-menu {
+  box-sizing: border-box;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--raised-fg, var(--fg));
+}
+
+.sat-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: 13px var(--font-sans);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sat-menu-item:hover,
+.sat-menu-item:focus-visible {
+  outline: none;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.sat-divider {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--line);
+}
