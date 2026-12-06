@@ -1,13 +1,20 @@
 {
   "name": "satellite-notepad-extension",
-  "version": "0.1.0",
+  "description": "A markdown note for each project, in Satellite's rail.",
+  "license": "MIT",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "build": "vite build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "check": "npm run format:check && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
@@ -19,8 +26,11 @@
     "@lezer/markdown": "1.8.3"
   },
   "devDependencies": {
+    "@types/node": "24.19.4",
+    "prettier": "3.10.2",
     "typescript": "7.0.2",
     "vite": "8.4.1",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   }
 }

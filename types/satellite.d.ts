@@ -1,6 +1,6 @@
-// The view API of Satellite extensions, apiVersion 1. Shared contract for the Satellite host,
-// the starter repository and Notepad. Satellite serves the runtime at /_satellite/view.js and the
-// stylesheet at /_satellite/theme.css on every extension origin, extension://<id>/.
+// The view API of Satellite extensions, apiVersion 1. Satellite serves the runtime at
+// /_satellite/view.js and the stylesheet at /_satellite/theme.css on every extension origin,
+// extension://<id>/.
 
 export interface SatelliteProject {
   id: string; // stable UUID of the project in Satellite
@@ -24,12 +24,15 @@ export interface SatelliteTheme {
 }
 
 export interface StoreOptions {
-  shared?: boolean; // false (default) = the selected project's folder, true = shared across projects
+  shared?: boolean; // false (default) = a project's folder, true = shared across projects
+  project?: string; // project id to use, default the selected one; must be a project Satellite knows,
+  // ignored when shared. Lets a view finish a save for the project it was editing after a switch.
 }
 
 export interface StoreChange {
   name: string;
   shared: boolean;
+  project: string | null; // the project whose file changed, null when shared
 }
 
 export type Unsubscribe = () => void;

@@ -1,2 +1,25 @@
+# secrets stay out of Git and out of agent transcripts
+.env
+.env.*
+.secrets/
+
+# agent scratch
+/.superpowers/
+.claude/settings.local.json
+.claude/worktrees/
+
+# os and editors
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+
+# keys
+*.pem
+*.key
+
+# build outputs and caches
 node_modules/
 dist/
+*.zip
+*.tsbuildinfo

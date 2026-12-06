@@ -2,15 +2,14 @@ import "./style.css";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { notepadMarkdown } from "./language";
-import { linkAt, livePreview } from "./live-preview";
-import { look } from "./look";
-import { createNote, type Status } from "./note";
+import { notepadMarkdown } from "./language.ts";
+import { linkAt, livePreview } from "./live-preview.ts";
+import { look } from "./look.ts";
+import { createNote, type Status } from "./note.ts";
 
 const SAVED_FOR = 1500;
 
 async function start() {
-  if (import.meta.env.DEV && !window.satellite) (await import("./dev-satellite")).installDevSatellite();
   const satellite = window.satellite;
   const host = document.getElementById("note")!;
   const empty = document.getElementById("empty")!;
@@ -47,8 +46,12 @@ async function start() {
     }),
   ];
 
-  const view = new EditorView({ parent: host, state: EditorState.create({ extensions: extensions() }) });
-  const reset = (text: string) => view.setState(EditorState.create({ doc: text, extensions: extensions() }));
+  const view = new EditorView({
+    parent: host,
+    state: EditorState.create({ extensions: extensions() }),
+  });
+  const reset = (text: string) =>
+    view.setState(EditorState.create({ doc: text, extensions: extensions() }));
 
   const say = (text: string, forMs?: number) => {
     clearTimeout(readoutTimer);
@@ -71,14 +74,16 @@ async function start() {
   const note = createNote({
     store: satellite.store,
     editor: { text: () => view.state.doc.toString(), replace: reset, focused: () => view.hasFocus },
-    currentProject: async () => (await satellite.context()).project?.id ?? null,
     onStatus: show,
   });
 
   satellite.onContext((context) => note.open(context.project?.id ?? null));
   satellite.store.onChange((change) => note.storeChanged(change));
   const flush = () => void note.flush();
-  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
+  document.addEventListener(
+    "visibilitychange",
+    () => document.visibilityState === "hidden" && flush(),
+  );
   window.addEventListener("pagehide", flush);
   window.addEventListener("blur", flush);
   note.open((await satellite.context()).project?.id ?? null);
