@@ -1,5 +1,6 @@
 import { commonmarkLanguage, markdownKeymap } from "@codemirror/lang-markdown";
 import { Language, LanguageSupport } from "@codemirror/language";
+import { Prec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import { GFM, type MarkdownParser } from "@lezer/markdown";
 
@@ -9,5 +10,6 @@ const parser = (commonmarkLanguage.parser as MarkdownParser).configure(GFM);
 const language = new Language(commonmarkLanguage.data, parser, [], "markdown");
 
 export function notepadMarkdown() {
-  return new LanguageSupport(language, keymap.of(markdownKeymap));
+  // Above the default keymap, so Enter continues a list and falls through everywhere else.
+  return new LanguageSupport(language, Prec.high(keymap.of(markdownKeymap)));
 }

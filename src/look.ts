@@ -75,6 +75,7 @@ export const look = EditorView.theme({
     borderRadius: "3px",
     cursor: "pointer",
   },
+  ".cm-np-task:focus-visible": { outline: "2px solid var(--accent)", outlineOffset: "2px" },
   ".cm-np-task.is-checked": { backgroundColor: "var(--accent)", borderColor: "var(--accent)" },
   ".cm-np-task.is-checked::after": {
     content: '""',

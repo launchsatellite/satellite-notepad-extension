@@ -175,10 +175,16 @@ class TaskWidget extends WidgetType {
     box.className = `cm-np-task${this.checked ? " is-checked" : ""}`;
     box.setAttribute("role", "checkbox");
     box.setAttribute("aria-checked", String(this.checked));
-    box.addEventListener("mousedown", (event) => {
+    box.tabIndex = 0;
+    const toggle = (event: Event) => {
       event.preventDefault();
+      if (!view.state.facet(EditorView.editable)) return;
       const spec = toggleTask(view.state, view.posAtDOM(box));
       if (spec) view.dispatch(spec);
+    };
+    box.addEventListener("mousedown", toggle);
+    box.addEventListener("keydown", (event) => {
+      if (event.key === " ") toggle(event);
     });
     return box;
   }
