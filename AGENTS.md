@@ -34,7 +34,7 @@ npm run check     # format, typecheck, tests and build, as CI runs it
 
 ## Rules
 
-- **A view is a sandboxed page.** No network, no `eval`, no inline scripts, nothing from a CDN. Everything ships in `dist/`.
+- **A view is a sandboxed page.** An opaque origin with no network and no browser storage, no `eval`, no inline scripts, nothing from a CDN. Everything ships in `dist/`.
 - **Data is text.** Anything from the store, the project, a person or a helper is drawn with `textContent`, never as HTML.
 - **Look native.** Colour from the tokens and the `.sat-` parts only, never a raw colour, and check light and dark.
 - **State lives in `satellite.store`**, per project unless it truly spans projects, read defensively.

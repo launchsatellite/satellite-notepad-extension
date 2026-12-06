@@ -6,16 +6,16 @@ Notepad is the first official Satellite extension. It renders markdown as you ty
 
 ## Install
 
-In Satellite open **Settings**, then **Extensions**. Under **From Satellite**, turn on Notepad. Satellite downloads the latest release from this repository through `gh`, checks that this repository's own workflow attested it, and installs it. Notepad then shows as a tab in the rail after Workspace.
+In Satellite open **Settings**, then **Extensions**. Under **From Satellite**, turn on Notepad. Satellite downloads the latest release from this repository through your own `gh`, checks that this repository's own workflow attested it, and installs it. Notepad then shows as a tab in the rail after Workspace.
 
-A newer release shows as **Update to** its version on Notepad's row and installs only when you press it.
+While Settings shows Extensions, Satellite checks for a newer release at most once an hour. It shows as **Update to** its version on Notepad's row and installs only when you press it.
 
 ## How it works
 
 - **One note per project.** The note is `note.md` in Notepad's data folder for that project, `~/.satellite/extensions/satellite.notepad/data/<project-id>/`, a plain markdown file any editor opens. It never touches your repository, and it moves to the Trash with its project.
-- **Saving.** Notepad saves half a second after you stop typing and when the view hides. A save always lands in the note it was typed in, even after you switch projects.
+- **Saving.** Notepad saves half a second after you stop typing, and when the view hides or reloads or Satellite quits. A save always lands in the note it was typed in, even after you switch projects.
 - **Changes on disk.** Edit `note.md` elsewhere and Notepad picks it up. While something you typed is still unsaved it keeps your text, and your next save wins.
-- **Links.** Cmd-click, or Ctrl-click on Windows and Linux, opens a link through Satellite, which asks you first.
+- **Links.** Cmd-click, or Ctrl-click on Windows and Linux, opens a link through Satellite's link dialog, which asks you first.
 - **Nothing else.** Notepad has no network and no helper, and it never sends your note to an agent. Copy what you want to hand over.
 
 It draws only with Satellite's tokens, Funnel Sans for text and Geist Mono for code, so it matches every theme.
@@ -30,7 +30,7 @@ npm run dev       # the view in a browser with a mock of Satellite
 npm run check     # format, typecheck, tests and build, as CI runs it
 ```
 
-The mock keeps its store in `localStorage`, since it runs in a normal browser tab. Real views run on an opaque origin where `localStorage` and IndexedDB throw, so Notepad keeps everything in `satellite.store`.
+The mock keeps its store in `localStorage`, since it runs in a normal browser tab. Real views run on an opaque origin with no `localStorage`, IndexedDB or cookies, so Notepad keeps everything in `satellite.store`.
 
 `npm run build` writes `dist/`, the whole extension. To run your build in Satellite, open **Settings**, then **Extensions**, choose **Add from a folder** and pick `dist/`. After each build press **Reload** on its row, or run **Reload this view** from the command menu.
 
