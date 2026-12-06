@@ -1,4 +1,4 @@
-import type { SatelliteStore, StoreChange } from "../types/satellite";
+import type { SatelliteStore, StoreChange } from "../types/satellite.d.ts";
 
 export const NOTE = "note.md";
 export const SAVE_DELAY = 500;
@@ -14,19 +14,18 @@ export interface NoteEditor {
 export interface NoteOptions {
   store: Pick<SatelliteStore, "read" | "write">;
   editor: NoteEditor;
-  currentProject: () => Promise<string | null>;
   onStatus: (status: Status) => void;
 }
 
-// The store always writes to the project selected in Satellite right now, so a note is only
-// written after checking that its project is still the selected one. Text that missed its
-// project waits here as a draft and is saved when that project comes back.
-export function createNote({ store, editor, currentProject, onStatus }: NoteOptions) {
+// Every read and write names its project, so a save that lands after a switch still goes to the
+// note it was typed in. A save that fails after the switch keeps its text here until that
+// project comes back.
+export function createNote({ store, editor, onStatus }: NoteOptions) {
   let project: string | null | undefined;
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loads = 0;
-  const drafts = new Map<string, string>();
+  const unsaved = new Map<string, string>();
 
   const stopTimer = () => {
     clearTimeout(timer);
@@ -37,8 +36,8 @@ export function createNote({ store, editor, currentProject, onStatus }: NoteOpti
     const load = ++loads;
     onStatus("loading");
     try {
-      const text = await store.read(NOTE);
-      if (load !== loads || project !== id) return;
+      const text = await store.read(NOTE, { project: id });
+      if (load !== loads) return;
       editor.replace(text ?? "");
       onStatus("ready");
     } catch {
@@ -53,13 +52,13 @@ export function createNote({ store, editor, currentProject, onStatus }: NoteOpti
     const text = editor.text();
     dirty = false;
     try {
-      if ((await currentProject()) !== id) {
-        drafts.set(id, text);
+      await store.write(NOTE, text, { project: id });
+      if (project === id && !dirty) onStatus("saved");
+    } catch {
+      if (project !== id) {
+        unsaved.set(id, text);
         return;
       }
-      await store.write(NOTE, text);
-      if (!dirty) onStatus("saved");
-    } catch {
       dirty = true;
       onStatus("unsaved");
     }
@@ -74,28 +73,26 @@ export function createNote({ store, editor, currentProject, onStatus }: NoteOpti
 
   function open(id: string | null) {
     if (id === project) return;
-    if (dirty && project) drafts.set(project, editor.text());
-    dirty = false;
-    stopTimer();
+    void flush();
     loads++;
     project = id;
     if (id === null) {
       onStatus("no-project");
       return;
     }
-    const draft = drafts.get(id);
-    if (draft === undefined) {
+    const text = unsaved.get(id);
+    if (text === undefined) {
       void load(id);
       return;
     }
-    drafts.delete(id);
-    editor.replace(draft);
+    unsaved.delete(id);
+    editor.replace(text);
     onStatus("ready");
     changed();
   }
 
   function storeChanged(change: StoreChange) {
-    if (change.name !== NOTE || change.shared || !project) return;
+    if (change.name !== NOTE || change.shared || !project || change.project !== project) return;
     if (dirty || editor.focused()) return;
     void load(project);
   }
