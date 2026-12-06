@@ -25,6 +25,8 @@ export function createNote({ store, editor, onStatus }: NoteOptions) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loads = 0;
   const unsaved = new Map<string, string>();
+  const queued = new Map<string, string>();
+  let writing: Promise<void> | null = null;
 
   const stopTimer = () => {
     clearTimeout(timer);
@@ -44,22 +46,34 @@ export function createNote({ store, editor, onStatus }: NoteOptions) {
     }
   }
 
+  async function drain() {
+    for (const [id, text] of queued) {
+      queued.delete(id);
+      try {
+        await store.write(NOTE, text, { project: id });
+        if (project === id && !dirty && !queued.has(id)) onStatus("saved");
+      } catch {
+        if (queued.has(id)) continue;
+        if (project !== id) unsaved.set(id, text);
+        else {
+          dirty = true;
+          onStatus("unsaved");
+        }
+      }
+    }
+  }
+
+  // One write runs at a time. A save asked for meanwhile replaces any text still waiting for its
+  // project, so the newest text is what lands, and the promise settles after the final write.
   async function flush() {
     stopTimer();
-    if (!dirty || !project) return;
-    const id = project;
-    const text = editor.text();
-    dirty = false;
-    try {
-      await store.write(NOTE, text, { project: id });
-      if (project === id && !dirty) onStatus("saved");
-    } catch {
-      if (project !== id) {
-        unsaved.set(id, text);
-        return;
-      }
-      dirty = true;
-      onStatus("unsaved");
+    if (dirty && project) {
+      queued.set(project, editor.text());
+      dirty = false;
+    }
+    while (queued.size > 0 || writing) {
+      writing ??= drain().finally(() => (writing = null));
+      await writing;
     }
   }
 

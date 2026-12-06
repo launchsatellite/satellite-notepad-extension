@@ -30,6 +30,8 @@ npm run dev       # the view in a browser with a mock of Satellite
 npm run check     # format, typecheck, tests and build, as CI runs it
 ```
 
+The mock keeps its store in `localStorage`, since it runs in a normal browser tab. Real views run on an opaque origin where `localStorage` and IndexedDB throw, so Notepad keeps everything in `satellite.store`.
+
 `npm run build` writes `dist/`, the whole extension. To run your build in Satellite, open **Settings**, then **Extensions**, choose **Add from a folder** and pick `dist/`. After each build press **Reload** on its row, or run **Reload this view** from the command menu.
 
 The editor is CodeMirror 6 with a live preview of its own in `src/live-preview.ts`, and saving lives in `src/note.ts`. [EXTENSIONS.md](https://github.com/launchsatellite/satellite/blob/main/EXTENSIONS.md) is the contract a view follows, and the [starter's guide](https://github.com/launchsatellite/satellite-extension-template/blob/main/GUIDE.md) is how an extension like this one is built well.

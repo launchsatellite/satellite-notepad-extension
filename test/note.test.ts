@@ -154,6 +154,30 @@ describe("changes on disk", () => {
   });
 });
 
+describe("one save at a time", () => {
+  it("lands the newest text when a save is asked for while the first still writes", async () => {
+    const t = setup();
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    let release = () => {};
+    const write = t.store.write.getMockImplementation()!;
+    t.store.write.mockImplementationOnce(async (name, text, options) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return write(name, text, options);
+    });
+    t.type("first");
+    const first = t.note.flush();
+    t.type("second");
+    t.note.flush();
+    t.type("third");
+    const last = t.note.flush();
+    release();
+    await Promise.all([first, last]);
+    expect(t.writes.map((w) => w.text)).toEqual(["first", "third"]);
+    expect(t.files.get(`alpha/${NOTE}`)).toBe("third");
+  });
+});
+
 describe("hiding and switching", () => {
   it("saves to the original project when the switch comes inside the 500ms window", async () => {
     const t = setup();
