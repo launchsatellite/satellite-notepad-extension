@@ -17,16 +17,18 @@ export interface NoteOptions {
 }
 
 // Every read and write names its project, so a save that lands after a switch still goes to the
-// note it was typed in. A change on disk never replaces unsaved typing, the next save wins. A save that fails after the switch keeps its text here until that
-// project comes back.
+// note it was typed in. Satellite handles one extension's calls in the order they were posted, so
+// each save goes out at once with the text of that moment and the newest one lands last. A change
+// on disk never replaces unsaved typing, the next save wins. A save that fails after a switch
+// keeps its text here until that project comes back.
 export function createNote({ store, editor, onStatus }: NoteOptions) {
   let project: string | null | undefined;
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loads = 0;
   const unsaved = new Map<string, string>();
-  const queued = new Map<string, string>();
-  let writing: Promise<void> | null = null;
+  const latest = new Map<string, number>();
+  let saves = 0;
 
   const stopTimer = () => {
     clearTimeout(timer);
@@ -46,34 +48,24 @@ export function createNote({ store, editor, onStatus }: NoteOptions) {
     }
   }
 
-  async function drain() {
-    for (const [id, text] of queued) {
-      queued.delete(id);
-      try {
-        await store.write(NOTE, text, { project: id });
-        if (project === id && !dirty && !queued.has(id)) onStatus("saved");
-      } catch {
-        if (queued.has(id)) continue;
-        if (project !== id) unsaved.set(id, text);
-        else {
-          dirty = true;
-          onStatus("unsaved");
-        }
-      }
-    }
-  }
-
-  // One write runs at a time. A save asked for meanwhile replaces any text still waiting for its
-  // project, so the newest text is what lands, and the promise settles after the final write.
   async function flush() {
     stopTimer();
-    if (dirty && project) {
-      queued.set(project, editor.text());
-      dirty = false;
-    }
-    while (queued.size > 0 || writing) {
-      writing ??= drain().finally(() => (writing = null));
-      await writing;
+    if (!dirty || !project) return;
+    const id = project;
+    const text = editor.text();
+    const save = ++saves;
+    latest.set(id, save);
+    dirty = false;
+    try {
+      await store.write(NOTE, text, { project: id });
+      if (latest.get(id) === save && project === id && !dirty) onStatus("saved");
+    } catch {
+      if (latest.get(id) !== save) return;
+      if (project !== id) unsaved.set(id, text);
+      else {
+        dirty = true;
+        onStatus("unsaved");
+      }
     }
   }
 

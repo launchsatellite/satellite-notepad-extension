@@ -5,15 +5,23 @@ import { createNote, NOTE, SAVE_DELAY, type Status } from "../src/note.ts";
 function setup() {
   const files = new Map<string, string>();
   const writes: { project: string | undefined; text: string }[] = [];
+  // Like Satellite, the store handles calls strictly in the order they were made.
+  let order: Promise<unknown> = Promise.resolve();
+  const inOrder = <T>(call: () => T | Promise<T>): Promise<T> => {
+    const done = order.then(call);
+    order = done.catch(() => {});
+    return done;
+  };
   const store = {
-    read: vi.fn(
-      async (name: string, options?: StoreOptions) =>
-        files.get(`${options?.project}/${name}`) ?? null,
+    read: vi.fn((name: string, options?: StoreOptions) =>
+      inOrder(() => files.get(`${options?.project}/${name}`) ?? null),
     ),
-    write: vi.fn(async (name: string, text: string, options?: StoreOptions) => {
-      writes.push({ project: options?.project, text });
-      files.set(`${options?.project}/${name}`, text);
-    }),
+    write: vi.fn((name: string, text: string, options?: StoreOptions) =>
+      inOrder(() => {
+        writes.push({ project: options?.project, text });
+        files.set(`${options?.project}/${name}`, text);
+      }),
+    ),
   };
   const editor = { value: "" };
   const statuses: Status[] = [];
@@ -154,27 +162,30 @@ describe("changes on disk", () => {
   });
 });
 
-describe("one save at a time", () => {
-  it("lands the newest text when a save is asked for while the first still writes", async () => {
+describe("saves in order", () => {
+  it("ends with the newest text when two saves go out in a row", async () => {
     const t = setup();
     t.note.open("alpha");
     await vi.runAllTimersAsync();
-    let release = () => {};
-    const write = t.store.write.getMockImplementation()!;
-    t.store.write.mockImplementationOnce(async (name, text, options) => {
-      await new Promise<void>((resolve) => (release = resolve));
-      return write(name, text, options);
-    });
     t.type("first");
     const first = t.note.flush();
     t.type("second");
-    t.note.flush();
-    t.type("third");
-    const last = t.note.flush();
-    release();
-    await Promise.all([first, last]);
-    expect(t.writes.map((w) => w.text)).toEqual(["first", "third"]);
-    expect(t.files.get(`alpha/${NOTE}`)).toBe("third");
+    const second = t.note.flush();
+    await Promise.all([first, second]);
+    expect(t.writes.map((w) => w.text)).toEqual(["first", "second"]);
+    expect(t.files.get(`alpha/${NOTE}`)).toBe("second");
+  });
+
+  it("reads A's new text after A, B and back to A before A's save resolved", async () => {
+    const t = setup();
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    t.type("alpha new");
+    t.note.open("beta");
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    expect(t.editor.value).toBe("alpha new");
+    expect(t.statuses.at(-1)).toBe("ready");
   });
 });
 
