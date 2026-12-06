@@ -99,6 +99,14 @@ function drawBar(): void {
   document.body.append(bar);
 }
 
+// Satellite handles one extension's store calls strictly in the order they were posted.
+let storeQueue: Promise<unknown> = Promise.resolve();
+function inOrder<T>(call: () => T): Promise<T> {
+  const done = storeQueue.then(call);
+  storeQueue = done.catch(() => {});
+  return done;
+}
+
 const satellite: Satellite = {
   apiVersion: 1,
   extensionId: manifest.id,
@@ -108,21 +116,23 @@ const satellite: Satellite = {
   theme: () => theme,
   onTheme: (listener) => subscribe(themeListeners, listener),
   store: {
-    read: async (name, options) => localStorage.getItem(key(name, options)),
-    write: async (name, text, options) => {
-      if (new TextEncoder().encode(text).length > 1024 * 1024) {
-        throw fail("limit", `${name} is over 1 MiB.`);
-      }
-      localStorage.setItem(key(name, options), text);
-    },
-    list: async (options) => {
-      const start = key("x.txt", options).slice(0, -"x.txt".length);
-      return Object.keys(localStorage)
-        .filter((each) => each.startsWith(start) && !each.slice(start.length).includes("/"))
-        .map((each) => each.slice(start.length))
-        .sort();
-    },
-    remove: async (name, options) => localStorage.removeItem(key(name, options)),
+    read: (name, options) => inOrder(() => localStorage.getItem(key(name, options))),
+    write: (name, text, options) =>
+      inOrder(() => {
+        if (new TextEncoder().encode(text).length > 1024 * 1024) {
+          throw fail("limit", `${name} is over 1 MiB.`);
+        }
+        localStorage.setItem(key(name, options), text);
+      }),
+    list: (options) =>
+      inOrder(() => {
+        const start = key("x.txt", options).slice(0, -"x.txt".length);
+        return Object.keys(localStorage)
+          .filter((each) => each.startsWith(start) && !each.slice(start.length).includes("/"))
+          .map((each) => each.slice(start.length))
+          .sort();
+      }),
+    remove: (name, options) => inOrder(() => localStorage.removeItem(key(name, options))),
     onChange: (listener) => subscribe(storeListeners, listener),
   },
   copy: (text) => navigator.clipboard.writeText(text),
