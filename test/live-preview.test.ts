@@ -1,8 +1,8 @@
 import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { notepadMarkdown } from "../src/language";
-import { activeLines, linkAt, type Piece, pieces, toggleTask } from "../src/live-preview";
+import { notepadMarkdown } from "../src/language.ts";
+import { activeLines, linkAt, type Piece, pieces, toggleTask } from "../src/live-preview.ts";
 
 function setup(doc: string, cursor: number | null = null) {
   const state = EditorState.create({
@@ -11,7 +11,11 @@ function setup(doc: string, cursor: number | null = null) {
     extensions: notepadMarkdown(),
   });
   ensureSyntaxTree(state, state.doc.length, 5000);
-  const found = pieces(state, [{ from: 0, to: state.doc.length }], activeLines(state, cursor !== null));
+  const found = pieces(
+    state,
+    [{ from: 0, to: state.doc.length }],
+    activeLines(state, cursor !== null),
+  );
   return { state, found };
 }
 
@@ -60,7 +64,9 @@ describe("which marks hide", () => {
   it("hides quote marks and fences, and draws headings and blocks per line", () => {
     const doc = "> quoted\n\n```ts\nconst a = 1\n```";
     expect(hiddenText(doc)).toEqual(["> ", "```ts", "```"]);
-    const lines = setup(doc).found.filter((p) => p.kind === "line").map((p) => p.kind === "line" && p.cls);
+    const lines = setup(doc)
+      .found.filter((p) => p.kind === "line")
+      .map((p) => p.kind === "line" && p.cls);
     expect(lines).toEqual([
       "cm-np-quote",
       "cm-np-fence cm-np-fence-first",
@@ -73,7 +79,9 @@ describe("which marks hide", () => {
     const doc = "- plain\n- [x] done\n- [ ] open\n1. first";
     const { found } = setup(doc);
     expect(found.filter((p) => p.kind === "bullet")).toHaveLength(1);
-    expect(found.filter((p) => p.kind === "task").map((p) => p.kind === "task" && p.checked)).toEqual([true, false]);
+    expect(
+      found.filter((p) => p.kind === "task").map((p) => p.kind === "task" && p.checked),
+    ).toEqual([true, false]);
     expect(hiddenText(doc)).toEqual(["- ", "- "]);
     expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-done")).toBe(true);
   });
@@ -104,10 +112,24 @@ describe("task toggle", () => {
 
 describe("links", () => {
   it("finds the web address under the pointer", () => {
-    const { state } = setup("[RFC](https://example.com) and https://satellite.test/x and [local](notes.md)");
+    const { state } = setup(
+      "[RFC](https://example.com) and https://satellite.test/x and [local](notes.md)",
+    );
     expect(linkAt(state, 2)).toBe("https://example.com");
     expect(linkAt(state, 35)).toBe("https://satellite.test/x");
     expect(linkAt(state, 60)).toBeNull();
     expect(linkAt(state, 28)).toBeNull();
+  });
+});
+
+describe("tables and images", () => {
+  it("sets a table in mono with its pipes dimmed and leaves images as text", () => {
+    const { found } = setup("| a | b |\n| - | - |\n| 1 | 2 |\n\n![logo](logo.png)");
+    const lines = found.filter((p) => p.kind === "line").map((p) => p.kind === "line" && p.cls);
+    expect(lines.filter((cls) => cls === "cm-np-table")).toHaveLength(3);
+    expect(lines).toContain("cm-np-table-head");
+    expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-table-mark")).toBe(true);
+    expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-image")).toBe(true);
+    expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-link")).toBe(false);
   });
 });

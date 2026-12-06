@@ -54,7 +54,8 @@ export function pieces(
   const eachLine = (node: SyntaxNode, from: number, to: number, cls: (n: number) => string) => {
     const first = doc.lineAt(Math.max(node.from, from)).number;
     const last = doc.lineAt(Math.min(node.to, to)).number;
-    for (let n = first; n <= last; n++) out.push({ kind: "line", at: doc.line(n).from, cls: cls(n) });
+    for (let n = first; n <= last; n++)
+      out.push({ kind: "line", at: doc.line(n).from, cls: cls(n) });
   };
 
   for (const { from, to } of ranges) {
@@ -79,31 +80,52 @@ export function pieces(
           const firstLine = doc.lineAt(node.from).number;
           const lastLine = doc.lineAt(node.to).number;
           eachLine(node, from, to, (n) =>
-            ["cm-np-fence", n === firstLine && "cm-np-fence-first", n === lastLine && "cm-np-fence-last"]
+            [
+              "cm-np-fence",
+              n === firstLine && "cm-np-fence-first",
+              n === lastLine && "cm-np-fence-last",
+            ]
               .filter(Boolean)
               .join(" "),
           );
         } else if (name === "Blockquote") {
           eachLine(node, from, to, () => "cm-np-quote");
+        } else if (name === "Table") {
+          eachLine(node, from, to, () => "cm-np-table");
+        } else if (name === "TableHeader") {
+          out.push({ kind: "line", at: doc.lineAt(node.from).from, cls: "cm-np-table-head" });
+        } else if (name === "TableDelimiter") {
+          out.push({ kind: "mark", from: node.from, to: node.to, cls: "cm-np-table-mark" });
+        } else if (name === "Image") {
+          out.push({ kind: "mark", from: node.from, to: node.to, cls: "cm-np-image" });
+          return false;
         } else if (name === "QuoteMark") {
           hide(node.from, node.to, true);
         } else if (name === "ListMark" && parent === "ListItem") {
           const ordered = node.parent?.parent?.name === "OrderedList";
           const task = node.parent?.getChild("Task");
           if (task) hide(node.from, node.to, true);
-          else if (!ordered && !isActive(node.from)) out.push({ kind: "bullet", from: node.from, to: node.to });
+          else if (!ordered && !isActive(node.from))
+            out.push({ kind: "bullet", from: node.from, to: node.to });
         } else if (name === "TaskMarker") {
           const checked = doc.sliceString(node.from + 1, node.from + 2) !== " ";
-          if (!isActive(node.from)) out.push({ kind: "task", from: node.from, to: node.to, checked });
-          if (checked) out.push({ kind: "mark", from: node.to, to: doc.lineAt(node.to).to, cls: "cm-np-done" });
+          if (!isActive(node.from))
+            out.push({ kind: "task", from: node.from, to: node.to, checked });
+          if (checked)
+            out.push({
+              kind: "mark",
+              from: node.to,
+              to: doc.lineAt(node.to).to,
+              cls: "cm-np-done",
+            });
         } else if (name === "HorizontalRule") {
           if (!isActive(node.from)) out.push({ kind: "rule", from: node.from, to: node.to });
         } else if (name === "Link" || name === "Autolink") {
-          const marks = node.getChildren("LinkMark");
-          if (marks.length >= 2) {
-            out.push({ kind: "mark", from: marks[0].to, to: marks[1].from, cls: "cm-np-link" });
-            hide(marks[0].from, marks[0].to);
-            hide(marks[1].from, name === "Link" ? node.to : marks[1].to);
+          const [open, close] = node.getChildren("LinkMark");
+          if (open && close) {
+            out.push({ kind: "mark", from: open.to, to: close.from, cls: "cm-np-link" });
+            hide(open.from, open.to);
+            hide(close.from, name === "Link" ? node.to : close.to);
           }
           return false;
         } else if (name === "URL") {
@@ -124,7 +146,11 @@ export function toggleTask(state: EditorState, at: number): TransactionSpec | nu
 
 export function linkAt(state: EditorState, pos: number): string | null {
   for (const side of [1, -1] as const) {
-    for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, side); node; node = node.parent) {
+    for (
+      let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, side);
+      node;
+      node = node.parent
+    ) {
       if (node.name !== "Link" && node.name !== "Autolink" && node.name !== "URL") continue;
       const url = node.name === "URL" ? node : node.getChild("URL");
       if (!url) return null;
@@ -136,13 +162,15 @@ export function linkAt(state: EditorState, pos: number): string | null {
 }
 
 class TaskWidget extends WidgetType {
-  constructor(readonly checked: boolean) {
+  readonly checked: boolean;
+  constructor(checked: boolean) {
     super();
+    this.checked = checked;
   }
-  eq(other: TaskWidget) {
+  override eq(other: TaskWidget) {
     return other.checked === this.checked;
   }
-  toDOM(view: EditorView) {
+  override toDOM(view: EditorView) {
     const box = document.createElement("span");
     box.className = `cm-np-task${this.checked ? " is-checked" : ""}`;
     box.setAttribute("role", "checkbox");
@@ -154,19 +182,21 @@ class TaskWidget extends WidgetType {
     });
     return box;
   }
-  ignoreEvent() {
+  override ignoreEvent() {
     return true;
   }
 }
 
 class ShapeWidget extends WidgetType {
-  constructor(readonly cls: string) {
+  readonly cls: string;
+  constructor(cls: string) {
     super();
+    this.cls = cls;
   }
-  eq(other: ShapeWidget) {
+  override eq(other: ShapeWidget) {
     return other.cls === this.cls;
   }
-  toDOM() {
+  override toDOM() {
     const shape = document.createElement("span");
     shape.className = this.cls;
     return shape;
@@ -176,7 +206,8 @@ class ShapeWidget extends WidgetType {
 const hidden = Decoration.replace({});
 const bullet = Decoration.replace({ widget: new ShapeWidget("cm-np-bullet") });
 const rule = Decoration.replace({ widget: new ShapeWidget("cm-np-rule") });
-const tasks = [false, true].map((checked) => Decoration.replace({ widget: new TaskWidget(checked) }));
+const unchecked = Decoration.replace({ widget: new TaskWidget(false) });
+const checked = Decoration.replace({ widget: new TaskWidget(true) });
 
 function build(view: EditorView): DecorationSet {
   const active = activeLines(view.state, view.hasFocus);
@@ -186,13 +217,15 @@ function build(view: EditorView): DecorationSet {
     const key = JSON.stringify(piece);
     if (seen.has(key)) continue;
     seen.add(key);
-    if (piece.kind === "line") decorations.push(Decoration.line({ class: piece.cls }).range(piece.at));
+    if (piece.kind === "line")
+      decorations.push(Decoration.line({ class: piece.cls }).range(piece.at));
     else if (piece.kind === "mark") {
-      if (piece.to > piece.from) decorations.push(Decoration.mark({ class: piece.cls }).range(piece.from, piece.to));
+      if (piece.to > piece.from)
+        decorations.push(Decoration.mark({ class: piece.cls }).range(piece.from, piece.to));
     } else if (piece.kind === "hide") decorations.push(hidden.range(piece.from, piece.to));
     else if (piece.kind === "bullet") decorations.push(bullet.range(piece.from, piece.to));
     else if (piece.kind === "rule") decorations.push(rule.range(piece.from, piece.to));
-    else decorations.push(tasks[Number(piece.checked)].range(piece.from, piece.to));
+    else decorations.push((piece.checked ? checked : unchecked).range(piece.from, piece.to));
   }
   return Decoration.set(decorations, true);
 }
