@@ -72,10 +72,18 @@ function contextFor(id: string | null): SatelliteContext {
 }
 
 let context: SatelliteContext = contextFor(projects[0]?.id ?? null);
-let themeType: SatelliteTheme["type"] =
-  localStorage.getItem(`${prefix}theme`) === "light" ? "light" : "dark";
+function savedTheme(): SatelliteTheme["type"] {
+  try {
+    return localStorage.getItem(`${prefix}theme`) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+let themeType = savedTheme();
 let theme: SatelliteTheme = Object.freeze({ type: themeType, tokens: Object.freeze({}) });
 let declined = false;
+let asking = false;
 const contextListeners = new Set<Listener<SatelliteContext>>();
 const themeListeners = new Set<Listener<SatelliteTheme>>();
 const storeListeners = new Set<Listener<StoreChange>>();
@@ -142,7 +150,11 @@ function drawBar(): void {
   };
   themeButton.addEventListener("click", () => {
     themeType = themeType === "dark" ? "light" : "dark";
-    localStorage.setItem(`${prefix}theme`, themeType);
+    try {
+      localStorage.setItem(`${prefix}theme`, themeType);
+    } catch {
+      // Only the choice for the next load is lost.
+    }
     applyTheme();
     themeListeners.forEach((listener) => listener(theme));
     label();
@@ -219,9 +231,15 @@ const satellite: Satellite = Object.freeze({
       throw new SatelliteError("invalid", "A view can open only http or https addresses.");
     }
     if (declined) throw new SatelliteError("refused", "You declined a link from this view.");
+    if (asking) throw new SatelliteError("refused", "A link from this view is already asking.");
+    asking = true;
     setTimeout(() => {
-      if (confirm(`Open ${address.href}?`)) window.open(address.href, "_blank", "noopener");
-      else declined = true;
+      try {
+        if (confirm(`Open ${address.href}?`)) window.open(address.href, "_blank", "noopener");
+        else declined = true;
+      } finally {
+        asking = false;
+      }
     });
   },
   onHide: (listener: () => unknown) => {
