@@ -5,7 +5,8 @@
 import type {
   Satellite,
   SatelliteContext,
-  SatelliteError,
+  SatelliteErrorCode,
+  SatelliteHelper,
   SatelliteTheme,
   StoreChange,
   StoreOptions,
@@ -16,10 +17,53 @@ type Listener<T> = (value: T) => void;
 
 const prefix = `satellite-mock:${manifest.id}:`;
 const namePattern = /^(?=.{1,64}$)[a-z0-9][a-z0-9._-]*\.(?:md|json|txt)$/;
+const fileBytes = 1024 * 1024;
 const projects = [
   { id: "00000000-0000-4000-8000-000000000001", name: "Orbit", folder: "/orbit" },
   { id: "00000000-0000-4000-8000-000000000002", name: "Relay", folder: "/relay" },
 ];
+// The tokens Satellite hands a view, from its app tokens. Paired grounds are left out here.
+const tokenNames = [
+  "bg",
+  "win",
+  "side",
+  "raised",
+  "sel",
+  "hover",
+  "line",
+  "ctl",
+  "fg",
+  "fg2",
+  "dim",
+  "sigfg",
+  "add",
+  "addfg",
+  "del",
+  "delfg",
+  "accent",
+  "signal",
+  "pri-bg",
+  "pri-fg",
+  "volt",
+  "volt-edge",
+  "lilac",
+  "lilac-edge",
+  "working",
+  "idle",
+  "danger",
+  "on-accent",
+  "shadow",
+  "selection",
+];
+
+class SatelliteError extends Error {
+  readonly code: SatelliteErrorCode;
+  constructor(code: SatelliteErrorCode, message: string) {
+    super(message);
+    this.name = "SatelliteError";
+    this.code = code;
+  }
+}
 
 function contextFor(id: string | null): SatelliteContext {
   const project = projects.find((each) => each.id === id) ?? null;
@@ -28,36 +72,49 @@ function contextFor(id: string | null): SatelliteContext {
 }
 
 let context: SatelliteContext = contextFor(projects[0]?.id ?? null);
-let theme: SatelliteTheme = {
-  type: localStorage.getItem(`${prefix}theme`) === "light" ? "light" : "dark",
-};
+let themeType: SatelliteTheme["type"] =
+  localStorage.getItem(`${prefix}theme`) === "light" ? "light" : "dark";
+let theme: SatelliteTheme = Object.freeze({ type: themeType, tokens: Object.freeze({}) });
+let declined = false;
 const contextListeners = new Set<Listener<SatelliteContext>>();
 const themeListeners = new Set<Listener<SatelliteTheme>>();
 const storeListeners = new Set<Listener<StoreChange>>();
-const hideListeners = new Set<() => void | Promise<void>>();
+const hideListeners = new Set<() => unknown>();
 
 function subscribe<T>(listeners: Set<Listener<T>>, listener: Listener<T>): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-function fail(code: SatelliteError["code"], message: string): SatelliteError {
-  return Object.assign(new Error(message), { code });
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 function key(name: string, options?: StoreOptions): string {
-  if (!namePattern.test(name)) throw fail("invalid", `${name} is not a store name.`);
+  if (!namePattern.test(name)) {
+    throw new SatelliteError(
+      "refused",
+      "A stored file needs a plain lowercase name ending in .md, .json or .txt, at most 64 characters.",
+    );
+  }
   if (options?.shared) return `${prefix}shared/${name}`;
   const projectId = options?.project ?? context.project?.id;
-  if (projectId === undefined) throw fail("no-project", "No project is selected.");
+  if (projectId === undefined) throw new SatelliteError("no-project", "No project is selected.");
   if (!projects.some((each) => each.id === projectId)) {
-    throw fail("not-found", `No project has the id ${projectId}.`);
+    throw new SatelliteError("not-found", "That project isn't in Satellite anymore.");
   }
   return `${prefix}${projectId}/${name}`;
 }
 
 function applyTheme(): void {
-  document.documentElement.dataset["theme"] = theme.type;
+  const root = document.documentElement;
+  root.dataset["theme"] = themeType;
+  root.style.colorScheme = themeType;
+  const styles = getComputedStyle(root);
+  const tokens: Record<string, string> = {};
+  for (const name of tokenNames) {
+    const value = styles.getPropertyValue(`--${name}`).trim();
+    if (value !== "") tokens[name] = value;
+  }
+  theme = Object.freeze({ type: themeType, tokens: Object.freeze(tokens) });
 }
 
 function drawBar(): void {
@@ -81,11 +138,11 @@ function drawBar(): void {
   }
   picker.value = context.project?.id ?? "";
   const label = () => {
-    themeButton.textContent = theme.type === "dark" ? "Light" : "Dark";
+    themeButton.textContent = themeType === "dark" ? "Light" : "Dark";
   };
   themeButton.addEventListener("click", () => {
-    theme = { type: theme.type === "dark" ? "light" : "dark" };
-    localStorage.setItem(`${prefix}theme`, theme.type);
+    themeType = themeType === "dark" ? "light" : "dark";
+    localStorage.setItem(`${prefix}theme`, themeType);
     applyTheme();
     themeListeners.forEach((listener) => listener(theme));
     label();
@@ -99,7 +156,7 @@ function drawBar(): void {
   document.body.append(bar);
 }
 
-// Satellite handles one extension's store calls strictly in the order they were posted.
+// Satellite handles one extension's store calls strictly in the order they were made.
 let storeQueue: Promise<unknown> = Promise.resolve();
 function inOrder<T>(call: () => T): Promise<T> {
   const done = storeQueue.then(call);
@@ -107,24 +164,37 @@ function inOrder<T>(call: () => T): Promise<T> {
   return done;
 }
 
-const satellite: Satellite = {
+// A browser runs no helper, so a declared one answers as a helper that isn't running.
+const helper: SatelliteHelper = Object.freeze({
+  send: async () => {
+    throw new SatelliteError("refused", "The helper isn't running in the browser mock.");
+  },
+  onMessage: () => () => {},
+  onExit: () => () => {},
+  restart: async () => {
+    throw new SatelliteError("failed", "The browser mock runs no helper.");
+  },
+});
+
+const satellite: Satellite = Object.freeze({
   apiVersion: 1,
   extensionId: manifest.id,
   viewId: manifest.views[0]?.id ?? "main",
   context: async () => context,
-  onContext: (listener) => subscribe(contextListeners, listener),
+  onContext: (listener: Listener<SatelliteContext>) => subscribe(contextListeners, listener),
   theme: () => theme,
-  onTheme: (listener) => subscribe(themeListeners, listener),
-  store: {
-    read: (name, options) => inOrder(() => localStorage.getItem(key(name, options))),
-    write: (name, text, options) =>
+  onTheme: (listener: Listener<SatelliteTheme>) => subscribe(themeListeners, listener),
+  store: Object.freeze({
+    read: (name: string, options?: StoreOptions) =>
+      inOrder(() => localStorage.getItem(key(name, options))),
+    write: (name: string, text: string, options?: StoreOptions) =>
       inOrder(() => {
-        if (new TextEncoder().encode(text).length > 1024 * 1024) {
-          throw fail("limit", `${name} is over 1 MiB.`);
+        if (new TextEncoder().encode(text).length > fileBytes) {
+          throw new SatelliteError("limit", "A stored file can be 1 MiB at most.");
         }
         localStorage.setItem(key(name, options), text);
       }),
-    list: (options) =>
+    list: (options?: StoreOptions) =>
       inOrder(() => {
         const start = key("x.txt", options).slice(0, -"x.txt".length);
         return Object.keys(localStorage)
@@ -132,23 +202,39 @@ const satellite: Satellite = {
           .map((each) => each.slice(start.length))
           .sort();
       }),
-    remove: (name, options) => inOrder(() => localStorage.removeItem(key(name, options))),
-    onChange: (listener) => subscribe(storeListeners, listener),
+    remove: (name: string, options?: StoreOptions) =>
+      inOrder(() => localStorage.removeItem(key(name, options))),
+    onChange: (listener: Listener<StoreChange>) => subscribe(storeListeners, listener),
+  }),
+  copy: (text: string) =>
+    navigator.clipboard.writeText(text).catch(() => {
+      throw new SatelliteError(
+        "refused",
+        "A view can copy only right after you press something in it.",
+      );
+    }),
+  open: async (url: string) => {
+    const address = URL.parse(url);
+    if (address === null || (address.protocol !== "https:" && address.protocol !== "http:")) {
+      throw new SatelliteError("invalid", "A view can open only http or https addresses.");
+    }
+    if (declined) throw new SatelliteError("refused", "You declined a link from this view.");
+    setTimeout(() => {
+      if (confirm(`Open ${address.href}?`)) window.open(address.href, "_blank", "noopener");
+      else declined = true;
+    });
   },
-  copy: (text) => navigator.clipboard.writeText(text),
-  open: async (url) => {
-    if (!/^https?:\/\//.test(url)) throw fail("refused", "Only http and https open.");
-    if (confirm(`Open ${url}?`)) window.open(url, "_blank", "noopener");
-  },
-  onHide: (listener) => {
+  onHide: (listener: () => unknown) => {
     hideListeners.add(listener);
-    return () => hideListeners.delete(listener);
+    return () => {
+      hideListeners.delete(listener);
+    };
   },
-  helper: null,
-};
+  helper: "helper" in manifest ? helper : null,
+});
 
-// Satellite waits for these before it removes the frame. A browser closing the tab doesn't wait,
-// so here they only start.
+// Satellite waits for these, up to a second, before it removes the frame. A closing tab doesn't
+// wait, so here they only start.
 window.addEventListener("pagehide", () => hideListeners.forEach((listener) => void listener()));
 
 window.addEventListener("storage", (event) => {
@@ -163,6 +249,11 @@ window.addEventListener("storage", (event) => {
 });
 
 applyTheme();
-window.satellite = satellite;
+Object.defineProperty(window, "satellite", {
+  value: satellite,
+  writable: false,
+  configurable: false,
+  enumerable: true,
+});
 if (document.body) drawBar();
 else document.addEventListener("DOMContentLoaded", drawBar);
