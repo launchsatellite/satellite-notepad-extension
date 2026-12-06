@@ -15,7 +15,7 @@ import manifest from "../satellite-extension.json";
 type Listener<T> = (value: T) => void;
 
 const prefix = `satellite-mock:${manifest.id}:`;
-const namePattern = /^[a-z0-9][a-z0-9._-]{0,59}\.(md|json|txt)$/;
+const namePattern = /^(?=.{1,64}$)[a-z0-9][a-z0-9._-]*\.(?:md|json|txt)$/;
 const projects = [
   { id: "00000000-0000-4000-8000-000000000001", name: "Orbit", folder: "/orbit" },
   { id: "00000000-0000-4000-8000-000000000002", name: "Relay", folder: "/relay" },

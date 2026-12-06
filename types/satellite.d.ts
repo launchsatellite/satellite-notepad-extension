@@ -38,7 +38,7 @@ export interface StoreChange {
 export type Unsubscribe = () => void;
 
 export interface SatelliteStore {
-  // Names: ^[a-z0-9][a-z0-9._-]{0,59}\.(md|json|txt)$ , at most 1 MiB of UTF-8 per file,
+  // Names: lowercase, ^[a-z0-9][a-z0-9._-]*\.(md|json|txt)$ , at most 64 characters in all, at most 1 MiB of UTF-8 per file,
   // 50 MiB and 1000 files per extension. read answers null for a missing file.
   // Without a selected project, a non-shared call fails with code "no-project".
   read(name: string, options?: StoreOptions): Promise<string | null>;
