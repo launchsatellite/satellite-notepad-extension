@@ -1,0 +1,38 @@
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+#app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+#note {
+  flex: 1;
+  min-height: 0;
+}
+
+#note[hidden] {
+  display: none;
+}
+
+#empty {
+  margin: auto;
+  max-width: 240px;
+  padding: 0 16px;
+  color: var(--fg2);
+  text-align: center;
+}
+
+.readout {
+  position: absolute;
+  right: 12px;
+  bottom: 10px;
+  font: 10.5px var(--font-pixel);
+  color: var(--dim);
+  pointer-events: none;
+}
