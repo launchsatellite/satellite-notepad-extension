@@ -1,62 +1,85 @@
+// The rules Satellite checks satellite-extension.json against before installing, from its
+// src/shared/extensions/manifest.ts. Its plain text check reveals a few more invisible characters
+// than this one, and keeps emoji and script joiners.
+
 import { z } from "zod";
 
-const platform = z.enum(["darwin", "win32", "linux"]);
+export const limits = {
+  idChars: 64,
+  nameChars: 24,
+  titleChars: 24,
+  descriptionChars: 140,
+  versionChars: 64,
+  pageChars: 256,
+  views: 20,
+  wordChars: 1000,
+  args: 100,
+  manifestBytes: 65_536,
+};
 
-const relativePath = z
+const label = "[a-z](?:[a-z0-9-]*[a-z0-9])?";
+const idPattern = new RegExp(`^${label}(?:\\.${label})+$`);
+const viewIdPattern = /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
+const semverPattern =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
+const pageSegment = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const controlCharacter = /\p{Cc}/u;
+const hiddenCharacter =
+  /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs}/u;
+
+function isPlainText(text: string): boolean {
+  return text.trim() === text && !hiddenCharacter.test(text);
+}
+
+function isPagePath(page: string): boolean {
+  const segments = page.split("/");
+  return (
+    page.length <= limits.pageChars &&
+    page.endsWith(".html") &&
+    segments[0] !== "_satellite" &&
+    segments.every((segment) => pageSegment.test(segment))
+  );
+}
+
+const shownText = (max: number) => z.string().min(1).max(max).refine(isPlainText);
+const word = z
   .string()
   .min(1)
-  .max(200)
-  .refine(
-    (path) =>
-      !path.startsWith("/") &&
-      !path.includes("\\") &&
-      !/^[a-zA-Z]:/.test(path) &&
-      path.split("/").every((part) => part !== "" && part !== "." && part !== ".."),
-    "must be a relative path that stays inside the extension's folder",
-  );
-
+  .max(limits.wordChars)
+  .refine((text) => !controlCharacter.test(text));
+const command = z.strictObject({ command: word, args: z.array(word).max(limits.args) });
+const platform = z.enum(["darwin", "win32", "linux"]);
 const view = z.strictObject({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
-  title: z.string().trim().min(1).max(24),
+  id: z.string().regex(viewIdPattern),
+  title: shownText(limits.titleChars),
   in: z.enum(["rail", "tab"]),
-  page: relativePath,
+  page: z.string().refine(isPagePath),
 });
-
-const command = z.strictObject({
-  command: z.string().min(1),
-  args: z.array(z.string()).max(64).default([]),
-});
-
-const helper = z.union([
-  command,
-  z
-    .strictObject({
-      darwin: command.optional(),
-      win32: command.optional(),
-      linux: command.optional(),
-    })
-    .refine((perSystem) => Object.keys(perSystem).length > 0, "names at least one system"),
-]);
 
 export const manifestSchema = z.strictObject({
   apiVersion: z.literal(1),
-  id: z
-    .string()
-    .max(64)
-    .regex(
-      /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/,
-      "a lowercase dotted name like acme.issues",
-    ),
-  name: z.string().trim().min(1).max(24),
-  version: z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/, "semver"),
-  description: z.string().trim().min(1).max(140),
-  platforms: z.array(platform).min(1).optional(),
+  id: z.string().max(limits.idChars).regex(idPattern),
+  name: shownText(limits.nameChars),
+  version: z.string().max(limits.versionChars).regex(semverPattern),
+  description: z.string().max(limits.descriptionChars).refine(isPlainText),
+  platforms: z
+    .array(platform)
+    .min(1)
+    .max(3)
+    .refine((list) => new Set(list).size === list.length)
+    .optional(),
   views: z
     .array(view)
     .min(1)
-    .refine(
-      (views) => new Set(views.map((each) => each.id)).size === views.length,
-      "view ids are unique",
-    ),
-  helper: helper.optional(),
+    .max(limits.views)
+    .refine((list) => new Set(list.map(({ id }) => id)).size === list.length),
+  helper: z
+    .union([
+      command,
+      z
+        .strictObject({ darwin: command, win32: command, linux: command })
+        .partial()
+        .refine((each) => Object.keys(each).length > 0),
+    ])
+    .optional(),
 });
