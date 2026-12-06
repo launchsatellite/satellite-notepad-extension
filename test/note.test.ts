@@ -185,7 +185,28 @@ describe("saves in order", () => {
     t.note.open("alpha");
     await vi.runAllTimersAsync();
     expect(t.editor.value).toBe("alpha new");
-    expect(t.statuses.at(-1)).toBe("ready");
+    expect(t.statuses.at(-1)).toBe("saved");
+  });
+});
+
+describe("a read never replaces typing", () => {
+  it("ignores a read when typing came after it started or a draft is waiting", async () => {
+    const t = setup();
+    t.files.set(`alpha/${NOTE}`, "on disk");
+    t.note.open("alpha");
+    await vi.runAllTimersAsync();
+    t.files.set(`alpha/${NOTE}`, "changed on disk");
+    t.note.storeChanged({ name: NOTE, shared: false, project: "alpha" });
+    t.type("typed while reading");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.editor.value).toBe("typed while reading");
+
+    t.store.write.mockRejectedValueOnce(new Error("failed"));
+    await vi.runAllTimersAsync();
+    expect(t.note.isDirty()).toBe(true);
+    t.note.storeChanged({ name: NOTE, shared: false, project: "alpha" });
+    await vi.runAllTimersAsync();
+    expect(t.editor.value).toBe("typed while reading");
   });
 });
 

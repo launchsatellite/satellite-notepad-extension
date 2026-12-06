@@ -18,17 +18,20 @@ export interface NoteOptions {
 
 // Every read and write names its project, so a save that lands after a switch still goes to the
 // note it was typed in. Satellite handles one extension's calls in the order they were posted, so
-// each save goes out at once with the text of that moment and the newest one lands last. A change
-// on disk never replaces unsaved typing, the next save wins. A save that fails after a switch
-// keeps its text here until that project comes back.
+// each save goes out at once with the text of that moment and the newest one lands last.
+//
+// One rule keeps typing safe. A read never replaces text typed after it started, and never applies
+// while a project has a draft, text sent and not yet confirmed or text whose save failed. A draft
+// stays until a save of it succeeds, and a project that opens with one shows it.
 export function createNote({ store, editor, onStatus }: NoteOptions) {
   let project: string | null | undefined;
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loads = 0;
-  const unsaved = new Map<string, string>();
-  const latest = new Map<string, number>();
+  let edits = 0;
   let saves = 0;
+  const drafts = new Map<string, { text: string; save: number; failed: boolean }>();
+  const writing = new Set<Promise<void>>();
 
   const stopTimer = () => {
     clearTimeout(timer);
@@ -37,40 +40,49 @@ export function createNote({ store, editor, onStatus }: NoteOptions) {
 
   async function load(id: string) {
     const load = ++loads;
-    onStatus("loading");
+    const startEdits = edits;
     try {
       const text = await store.read(NOTE, { project: id });
-      if (load !== loads) return;
-      editor.replace(text ?? "");
+      if (load !== loads || project !== id) return;
+      if (edits === startEdits && !dirty && !drafts.has(id)) editor.replace(text ?? "");
       onStatus("ready");
     } catch {
-      if (load === loads) onStatus("unreadable");
+      if (load === loads && project === id) onStatus("unreadable");
     }
   }
 
-  async function flush() {
-    stopTimer();
-    if (!dirty || !project) return;
-    const id = project;
-    const text = editor.text();
+  async function save(id: string, text: string) {
     const save = ++saves;
-    latest.set(id, save);
-    dirty = false;
+    drafts.set(id, { text, save, failed: false });
     try {
       await store.write(NOTE, text, { project: id });
-      if (latest.get(id) === save && project === id && !dirty) onStatus("saved");
+      if (drafts.get(id)?.save !== save) return;
+      drafts.delete(id);
+      if (project === id && !dirty) onStatus("saved");
     } catch {
-      if (latest.get(id) !== save) return;
-      if (project !== id) unsaved.set(id, text);
-      else {
+      if (drafts.get(id)?.save !== save) return;
+      drafts.set(id, { text, save, failed: true });
+      if (project === id) {
         dirty = true;
         onStatus("unsaved");
       }
     }
   }
 
+  async function flush() {
+    stopTimer();
+    if (dirty && project) {
+      dirty = false;
+      const write = save(project, editor.text());
+      writing.add(write);
+      void write.finally(() => writing.delete(write));
+    }
+    await Promise.all(writing);
+  }
+
   function changed() {
     if (!project) return;
+    edits++;
     dirty = true;
     stopTimer();
     timer = setTimeout(() => void flush(), SAVE_DELAY);
@@ -85,20 +97,19 @@ export function createNote({ store, editor, onStatus }: NoteOptions) {
       onStatus("no-project");
       return;
     }
-    const text = unsaved.get(id);
-    if (text === undefined) {
+    const draft = drafts.get(id);
+    if (draft === undefined) {
+      onStatus("loading");
       void load(id);
       return;
     }
-    unsaved.delete(id);
-    editor.replace(text);
+    editor.replace(draft.text);
     onStatus("ready");
-    changed();
+    if (draft.failed) changed();
   }
 
   function storeChanged(change: StoreChange) {
     if (change.name !== NOTE || change.shared || !project || change.project !== project) return;
-    if (dirty) return;
     void load(project);
   }
 
