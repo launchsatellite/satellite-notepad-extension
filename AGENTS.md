@@ -14,6 +14,7 @@ Rules for every agent working on Notepad, the official Satellite extension for a
 | Path | What |
 | --- | --- |
 | `satellite-extension.json` | the manifest Satellite reads before running anything |
+| `icon.png` | Notepad's icon, a 256 pixel square PNG the build copies beside the manifest |
 | `index.html`, `src/main.ts`, `src/style.css` | the page and the editor's setup |
 | `src/live-preview.ts`, `src/look.ts` | the live preview, which marks hide on which line, the task checkbox, and the editor's look from the tokens |
 | `src/language.ts` | CommonMark with GitHub flavoured markdown |

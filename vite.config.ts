@@ -1,4 +1,4 @@
-import { copyFile } from "node:fs/promises";
+import { copyFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
@@ -11,6 +11,8 @@ function copyManifest(): Plugin {
     async writeBundle(options) {
       const outDir = options.dir ?? "dist";
       await copyFile(manifest, resolve(outDir, manifest));
+      const { icon } = JSON.parse(await readFile(manifest, "utf8")) as { icon?: string };
+      if (icon !== undefined) await copyFile(icon, resolve(outDir, icon));
     },
   };
 }

@@ -11,6 +11,7 @@ export const limits = {
   descriptionChars: 140,
   versionChars: 64,
   pageChars: 256,
+  iconBytes: 262_144,
   views: 20,
   wordChars: 1000,
   args: 100,
@@ -31,11 +32,11 @@ function isPlainText(text: string): boolean {
   return text.trim() === text && !hiddenCharacter.test(text);
 }
 
-function isPagePath(page: string): boolean {
-  const segments = page.split("/");
+function isFilePath(path: string, ending: string): boolean {
+  const segments = path.split("/");
   return (
-    page.length <= limits.pageChars &&
-    page.endsWith(".html") &&
+    path.length <= limits.pageChars &&
+    path.endsWith(ending) &&
     segments[0] !== "_satellite" &&
     segments.every((segment) => pageSegment.test(segment))
   );
@@ -53,7 +54,7 @@ const view = z.strictObject({
   id: z.string().regex(viewIdPattern),
   title: shownText(limits.titleChars),
   in: z.enum(["rail", "tab"]),
-  page: z.string().refine(isPagePath),
+  page: z.string().refine((page) => isFilePath(page, ".html")),
 });
 
 export const manifestSchema = z.strictObject({
@@ -62,6 +63,10 @@ export const manifestSchema = z.strictObject({
   name: shownText(limits.nameChars),
   version: z.string().max(limits.versionChars).regex(semverPattern),
   description: z.string().max(limits.descriptionChars).refine(isPlainText),
+  icon: z
+    .string()
+    .refine((path) => isFilePath(path, ".png"))
+    .optional(),
   platforms: z
     .array(platform)
     .min(1)

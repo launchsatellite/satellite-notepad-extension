@@ -12,6 +12,18 @@ describe("satellite-extension.json", () => {
     expect(result.error?.issues ?? []).toEqual([]);
   });
 
+  it("points at a square png icon Satellite takes", () => {
+    const { icon } = manifestSchema.parse(manifest);
+    if (icon === undefined) return;
+    const bytes = readFileSync(icon);
+    expect(bytes.byteLength).toBeLessThanOrEqual(limits.iconBytes);
+    expect(bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
+    const side = bytes.readUInt32BE(16);
+    expect(bytes.readUInt32BE(20)).toBe(side);
+    expect(side).toBeGreaterThanOrEqual(64);
+    expect(side).toBeLessThanOrEqual(1024);
+  });
+
   it("points every view at a page the build ships", () => {
     const { views } = manifestSchema.parse(manifest);
     for (const view of views) expect(existsSync(view.page), view.page).toBe(true);
