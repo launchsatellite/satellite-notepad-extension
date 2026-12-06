@@ -11,7 +11,7 @@ export const limits = {
   descriptionChars: 140,
   versionChars: 64,
   pageChars: 256,
-  iconBytes: 262_144,
+  iconBytes: 102_400,
   views: 20,
   wordChars: 1000,
   args: 100,
