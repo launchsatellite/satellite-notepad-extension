@@ -1,5 +1,5 @@
-import { copyFile, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
 const manifest = "satellite-extension.json";
@@ -12,7 +12,10 @@ function copyManifest(): Plugin {
       const outDir = options.dir ?? "dist";
       await copyFile(manifest, resolve(outDir, manifest));
       const { icon } = JSON.parse(await readFile(manifest, "utf8")) as { icon?: string };
-      if (icon !== undefined) await copyFile(icon, resolve(outDir, icon));
+      if (icon !== undefined) {
+        await mkdir(dirname(resolve(outDir, icon)), { recursive: true });
+        await copyFile(icon, resolve(outDir, icon));
+      }
     },
   };
 }

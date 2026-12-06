@@ -17,7 +17,10 @@ describe("satellite-extension.json", () => {
     if (icon === undefined) return;
     const bytes = readFileSync(icon);
     expect(bytes.byteLength).toBeLessThanOrEqual(limits.iconBytes);
-    expect(bytes.subarray(1, 4).toString("latin1")).toBe("PNG");
+    expect(bytes.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
+    expect(bytes.toString("latin1", 12, 16)).toBe("IHDR");
     const side = bytes.readUInt32BE(16);
     expect(bytes.readUInt32BE(20)).toBe(side);
     expect(side).toBeGreaterThanOrEqual(64);
