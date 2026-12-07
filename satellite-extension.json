@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "satellite.notepad",
   "name": "Notepad",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A markdown note for each project, in the rail, that renders as you type.",
   "icon": "icon.png",
   "views": [{ "id": "note", "title": "Notepad", "in": "rail", "page": "index.html" }]
