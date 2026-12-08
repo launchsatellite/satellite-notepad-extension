@@ -31,11 +31,20 @@ body,
   text-align: center;
 }
 
+/* It shows briefly, or until a failed save succeeds, so it takes no row of its own. Its own ground
+   keeps it readable over any text scrolled beneath it. */
 .readout {
   position: absolute;
-  right: 12px;
-  bottom: 10px;
+  right: 8px;
+  bottom: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--win);
   font: 11px var(--font-pixel);
   color: var(--dim);
   pointer-events: none;
+}
+
+.readout:empty {
+  display: none;
 }
