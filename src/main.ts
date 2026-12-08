@@ -15,8 +15,6 @@ async function start() {
   const satellite = window.satellite;
   const host = document.getElementById("note")!;
   const empty = document.getElementById("empty")!;
-  const head = document.getElementById("head")!;
-  const project = document.getElementById("project")!;
   const readout = document.getElementById("readout")!;
   let editable = false;
   let readoutTimer: ReturnType<typeof setTimeout> | undefined;
@@ -66,9 +64,8 @@ async function start() {
     if (forMs) readoutTimer = setTimeout(() => (readout.textContent = ""), forMs);
   };
 
-  // The header names a project only once its note is in the editor, so the last note never shows
-  // under the next project's name while it loads or fails to.
-  let opening = "";
+  // Whether the editor holds the opened project's note yet, so a note that can't be read never
+  // leaves the last project's text in its place.
   let holdsOpening = false;
 
   const show = (status: Status) => {
@@ -76,10 +73,8 @@ async function start() {
     editable = status === "ready" || status === "saved" || status === "unsaved";
     if (editable !== wasEditable) reset(view.state.doc.toString());
     if (editable) holdsOpening = true;
-    if (status !== "loading") project.textContent = opening;
     empty.hidden = status !== "no-project";
     host.hidden = status === "no-project" || (status === "unreadable" && !holdsOpening);
-    head.hidden = status === "no-project";
     if (status === "saved") say("SAVED", SAVED_FOR);
     else if (status === "unsaved") say("NOT SAVED");
     else if (status === "unreadable") say("CAN'T READ THE NOTE");
@@ -93,7 +88,6 @@ async function start() {
   });
 
   const open = (context: SatelliteContext) => {
-    opening = context.project?.name ?? "";
     holdsOpening = false;
     note.open(context.project?.id ?? null);
   };
