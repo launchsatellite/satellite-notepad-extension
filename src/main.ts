@@ -1,10 +1,12 @@
 import "./style.css";
+import type { SatelliteContext } from "../types/satellite.d.ts";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { notepadMarkdown } from "./language.ts";
 import { linkAt, livePreview } from "./live-preview.ts";
 import { look } from "./look.ts";
+import { notepadKeymap, pasteLink } from "./commands.ts";
 import { createNote, type Status } from "./note.ts";
 
 const SAVED_FOR = 1500;
@@ -13,19 +15,22 @@ async function start() {
   const satellite = window.satellite;
   const host = document.getElementById("note")!;
   const empty = document.getElementById("empty")!;
+  const head = document.getElementById("head")!;
+  const project = document.getElementById("project")!;
   const readout = document.getElementById("readout")!;
   let editable = false;
   let readoutTimer: ReturnType<typeof setTimeout> | undefined;
 
   const extensions = () => [
     history(),
-    keymap.of([...defaultKeymap, ...historyKeymap]),
+    keymap.of([...notepadKeymap, ...defaultKeymap, ...historyKeymap]),
     notepadMarkdown(),
     EditorView.lineWrapping,
     EditorView.editable.of(editable),
     EditorView.contentAttributes.of({ "aria-label": "Note", spellcheck: "true" }),
     placeholder("Write what's next…"),
     livePreview,
+    pasteLink,
     look,
     EditorView.updateListener.of((update) => {
       if (update.docChanged) note.changed();
@@ -65,6 +70,7 @@ async function start() {
     if (editable !== wasEditable) reset(view.state.doc.toString());
     empty.hidden = status !== "no-project";
     host.hidden = status === "no-project";
+    head.hidden = status === "no-project";
     if (status === "saved") say("SAVED", SAVED_FOR);
     else if (status === "unsaved") say("NOT SAVED");
     else if (status === "unreadable") say("CAN'T READ THE NOTE");
@@ -77,11 +83,15 @@ async function start() {
     onStatus: show,
   });
 
-  satellite.onContext((context) => note.open(context.project?.id ?? null));
+  const open = (context: SatelliteContext) => {
+    project.textContent = context.project?.name ?? "";
+    note.open(context.project?.id ?? null);
+  };
+  satellite.onContext(open);
   satellite.store.onChange((change) => note.storeChanged(change));
   satellite.onHide(() => note.flush());
   window.addEventListener("blur", () => void note.flush());
-  note.open((await satellite.context()).project?.id ?? null);
+  open(await satellite.context());
 }
 
 void start();
