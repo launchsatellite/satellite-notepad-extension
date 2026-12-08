@@ -14,14 +14,15 @@ Rules for every agent working on Notepad, the official Satellite extension for a
 | Path | What |
 | --- | --- |
 | `satellite-extension.json` | the manifest Satellite reads before running anything |
-| `icon.png` | Notepad's icon, a 256 pixel square PNG the build copies beside the manifest |
+| `icon.png` | Notepad's icon in the official extensions' strip family from Satellite's DESIGN.md, a 256 pixel square PNG the build copies beside the manifest |
 | `index.html`, `src/main.ts`, `src/style.css` | the page and the editor's setup |
-| `src/live-preview.ts`, `src/look.ts` | the live preview, which marks hide on which line, the task checkbox, and the editor's look from the tokens |
+| `src/live-preview.ts`, `src/look.ts` | the live preview, which marks hide on which line, the hanging list markers, the task checkbox and the table grid, and the editor's look from the tokens |
+| `src/commands.ts` | the keys for tasks, nesting, bold, italic and links, and pasting a link over a selection |
 | `src/language.ts` | CommonMark with GitHub flavoured markdown |
 | `src/note.ts` | loading and saving `note.md` per project |
 | `types/satellite.d.ts` | the view API, apiVersion 1 |
 | `dev/` | the browser mock of Satellite's runtime and stylesheet, used by `npm run dev` only |
-| `test/` | the manifest's schema and the tests for the manifest, the live preview and saving |
+| `test/` | the manifest's schema and the tests for the manifest, the live preview, the commands and saving |
 | `.github/` | CI, the release workflow and the pull request template |
 
 ## Commands
@@ -37,7 +38,7 @@ npm run check     # format, typecheck, tests and build, as CI runs it
 
 - **A view is a sandboxed page.** An opaque origin with no network and no browser storage, no `eval`, no inline scripts, nothing from a CDN. Everything ships in `dist/`.
 - **Data is text.** Anything from the store, the project, a person or a helper is drawn with `textContent`, never as HTML.
-- **Look native.** Colour from the tokens and the `.sat-` parts only, never a raw colour, and check light and dark.
+- **Look native.** Colour from the tokens and the `.sat-` parts only, never a raw colour, and check light and dark. The icon and the card with its header follow the Official extensions section of Satellite's [DESIGN.md](https://github.com/launchsatellite/satellite/blob/main/DESIGN.md).
 - **State lives in `satellite.store`**, per project unless it truly spans projects, read defensively.
 - **The manifest stays strict.** Only the fields the contract names, ids and paths as it states them. `npm test` checks it.
 - **No helper.** Notepad is a view alone. A change that needs a helper or the network is a product decision for the maintainer.

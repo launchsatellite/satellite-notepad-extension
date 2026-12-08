@@ -2,7 +2,19 @@
 
 A markdown note for each project, right in Satellite's rail. Write what's next beside your agents, and it is there again whenever you come back to that project.
 
-Notepad is the first official Satellite extension. It renders markdown as you type and shows its marks only on the line your cursor is on, so a note reads clean and stays plain text underneath. Headings, emphasis, strikethrough, inline and fenced code, quotes, lists, tables, rules and links all follow GitHub flavoured markdown, and a task list's checkboxes tick with a click.
+Notepad is the first official Satellite extension. The note sits in a card in the rail, under a header with the project's name and whether your typing is saved. It renders markdown as you type and shows its marks only on the line your cursor is on, so a note reads clean and stays plain text underneath. Headings, emphasis, strikethrough, inline and fenced code, quotes, lists, tables, rules and links all follow GitHub flavoured markdown, plus `==highlights==`. Lists hang, so wrapped lines sit under their text, tables draw as a grid and a task list's checkboxes tick with a click.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| Enter | Continues a list, a numbered list or a task, and ends it on an empty item |
+| Tab, Shift-Tab | Nests a list item one level in or out, with the items under it |
+| Cmd-Enter | Ticks the task on the line, or turns the line into a task |
+| Cmd-B, Cmd-I | Bold and italic around the selection, again to take them off |
+| Cmd-K | Turns the selection into a link and selects where its address goes |
+
+On Windows and Linux, Ctrl stands in for Cmd. Pasting a web address over selected text makes that text a link.
 
 ## Install
 
