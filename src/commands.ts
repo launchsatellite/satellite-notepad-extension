@@ -1,8 +1,23 @@
+import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type EditorState, type TransactionSpec } from "@codemirror/state";
 import { type Command, EditorView } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
 import { toggleTask } from "./live-preview.ts";
 
 const listLine = /^(\s*)([-*+]|\d+[.)])(\s+)/;
+const quotePrefix = /^\s*(?:>\s?)*/;
+const blockCode = new Set(["FencedCode", "CodeBlock"]);
+const codeNodes = new Set(["FencedCode", "CodeBlock", "InlineCode", "Link", "URL", "Autolink"]);
+
+function insideAny(state: EditorState, pos: number, names: ReadonlySet<string>) {
+  for (
+    let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+    node;
+    node = node.parent
+  )
+    if (names.has(node.name)) return true;
+  return false;
+}
 
 interface ListLine {
   indent: number;
@@ -28,7 +43,8 @@ function selectedLines(state: EditorState): number[] {
   return [...lines].sort((a, b) => a - b);
 }
 
-// Each selected line ticks its task, a list item gains a box, and any other line becomes a task.
+// Each selected line ticks its task, a list item gains a box, and any other text line becomes a
+// task, keeping a quote's marks in front. Blank lines, headings and code stay as they are.
 export function taskChange(state: EditorState): TransactionSpec | null {
   const changes = [];
   for (const n of selectedLines(state)) {
@@ -38,12 +54,13 @@ export function taskChange(state: EditorState): TransactionSpec | null {
       changes.push(toggle.changes);
       continue;
     }
-    const list = listAt(line.text);
-    if (list) changes.push({ from: line.from + list.content, insert: "[ ] " });
-    else {
-      const at = line.from + indentOf(line.text);
-      changes.push({ from: at, insert: "- [ ] " });
-    }
+    const prefix = quotePrefix.exec(line.text)![0].length;
+    const rest = line.text.slice(prefix);
+    if (rest.trim() === "" || rest.startsWith("#")) continue;
+    if (insideAny(state, line.from + prefix, blockCode)) continue;
+    const list = listAt(rest);
+    if (list) changes.push({ from: line.from + prefix + list.content, insert: "[ ] " });
+    else changes.push({ from: line.from + prefix + indentOf(rest), insert: "- [ ] " });
   }
   return changes.length === 0 ? null : { changes: changes as TransactionSpec["changes"] };
 }
@@ -59,7 +76,7 @@ export function listIndentChange(state: EditorState, direction: 1 | -1): Transac
   let target: number | null = null;
   for (let n = firstList - 1; n >= 1; n--) {
     const text = doc.line(n).text;
-    if (text.trim() === "") break;
+    if (text.trim() === "") continue;
     const above = listAt(text);
     if (!above) {
       if (indentOf(text) < own.indent || direction === 1) break;
@@ -77,7 +94,7 @@ export function listIndentChange(state: EditorState, direction: 1 | -1): Transac
     }
   }
   if (direction === -1 && target === null && own.indent > 0) target = 0;
-  if (target === null) return { changes: [] };
+  if (target === null) return null;
   const delta = target - own.indent;
 
   const last = lines[lines.length - 1]!;
@@ -102,15 +119,26 @@ export function listIndentChange(state: EditorState, direction: 1 | -1): Transac
   return { changes };
 }
 
-// Wraps each selection in a mark, or takes the mark off when it is already there.
+// How many of the mark's character run together from pos, going forward or back.
+function runOf(state: EditorState, pos: number, step: 1 | -1, char: string) {
+  let count = 0;
+  for (;;) {
+    const at = step === 1 ? pos + count : pos - count - 1;
+    if (at < 0 || state.sliceDoc(at, at + 1) !== char) return count;
+    count++;
+  }
+}
+
+// Wraps each selection in a mark, or takes the mark off when it is already there. A run of
+// three stars is bold and italic, so either mark comes off it and the other stays.
 export function wrapChange(state: EditorState, mark: string): TransactionSpec {
+  const char = mark[0]!;
+  const size = mark.length;
+  const carries = (count: number) => count === size || count === 3;
   return state.changeByRange((range) => {
-    const size = mark.length;
-    const text = state.sliceDoc(range.from, range.to);
-    const outside =
-      state.sliceDoc(range.from - size, range.from) === mark &&
-      state.sliceDoc(range.to, range.to + size) === mark;
-    if (!range.empty && outside)
+    const left = runOf(state, range.from, -1, char);
+    const right = runOf(state, range.to, 1, char);
+    if (!range.empty && carries(left) && carries(right))
       return {
         changes: [
           { from: range.from - size, to: range.from },
@@ -118,9 +146,14 @@ export function wrapChange(state: EditorState, mark: string): TransactionSpec {
         ],
         range: EditorSelection.range(range.from - size, range.to - size),
       };
-    if (text.length >= size * 2 && text.startsWith(mark) && text.endsWith(mark))
+    const opens = runOf(state, range.from, 1, char);
+    const closes = runOf(state, range.to, -1, char);
+    if (range.to - range.from > opens + closes && carries(opens) && carries(closes))
       return {
-        changes: { from: range.from, to: range.to, insert: text.slice(size, -size) },
+        changes: [
+          { from: range.from, to: range.from + size },
+          { from: range.to - size, to: range.to },
+        ],
         range: EditorSelection.range(range.from, range.to - size * 2),
       };
     return {
@@ -172,6 +205,7 @@ export const pasteLink = EditorView.domEventHandlers({
     const text = event.clipboardData?.getData("text/plain").trim() ?? "";
     const { main } = view.state.selection;
     if (main.empty || !/^https?:\/\/\S+$/i.test(text)) return false;
+    if (insideAny(view.state, main.from, codeNodes)) return false;
     if (view.state.doc.lineAt(main.from).number !== view.state.doc.lineAt(main.to).number)
       return false;
     event.preventDefault();

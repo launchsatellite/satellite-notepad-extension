@@ -175,6 +175,11 @@ describe("tables and images", () => {
     expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-link")).toBe(false);
   });
 
+  it("leaves a table inside a quote as text", () => {
+    const { state } = setup("> | a | b |\n> | - | - |\n> | 1 | 2 |");
+    expect(tables(state, new Set())).toEqual([]);
+  });
+
   it("sets a table in mono with its pipes dimmed while the cursor is in it", () => {
     const { state, found } = setup(doc, 2);
     expect(tables(state, new Set([1]))).toEqual([]);

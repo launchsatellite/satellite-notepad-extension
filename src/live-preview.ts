@@ -56,6 +56,12 @@ function touches(state: EditorState, node: { from: number; to: number }, active:
   return false;
 }
 
+// A table drawn as a grid starts its lines, so one inside a quote or list item stays as text.
+function drawsAsGrid(state: EditorState, node: { from: number; to: number }, active: Set<number>) {
+  const line = state.doc.lineAt(node.from);
+  return /^\s*$/.test(state.sliceDoc(line.from, node.from)) && !touches(state, node, active);
+}
+
 function listDepth(item: SyntaxNode): number {
   let depth = -1;
   for (let node: SyntaxNode | null = item.parent; node; node = node.parent)
@@ -149,7 +155,7 @@ export function pieces(
         } else if (name === "Blockquote") {
           eachLine(node, from, to, () => "cm-np-quote");
         } else if (name === "Table") {
-          if (!touches(state, node, active)) return false;
+          if (drawsAsGrid(state, node, active)) return false;
           eachLine(node, from, to, () => "cm-np-table");
         } else if (name === "TableHeader") {
           out.push({ kind: "line", at: doc.lineAt(node.from).from, cls: "cm-np-table-head" });
@@ -220,7 +226,7 @@ export function tables(state: EditorState, active: Set<number>) {
   syntaxTree(state).iterate({
     enter: ({ name, node }) => {
       if (name !== "Table") return undefined;
-      if (!touches(state, node, active)) {
+      if (drawsAsGrid(state, node, active)) {
         const first = state.doc.lineAt(node.from);
         const last = state.doc.lineAt(node.to);
         const rows: string[][] = [];

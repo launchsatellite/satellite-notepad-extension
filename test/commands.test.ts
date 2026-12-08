@@ -26,9 +26,17 @@ describe("tasks from the keyboard", () => {
     expect(apply(state("  ship"), taskChange(state("  ship")))?.doc).toBe("  - [ ] ship");
   });
 
-  it("works on every line a selection touches", () => {
+  it("works on every line a selection touches and skips blank lines and headings", () => {
     const start = state("- [ ] a\n- [x] b", 0, 12);
     expect(apply(start, taskChange(start))?.doc).toBe("- [x] a\n- [ ] b");
+    const mixed = "# Plan\n\nship";
+    const all = state(mixed, 0, mixed.length);
+    expect(apply(all, taskChange(all))?.doc).toBe("# Plan\n\n- [ ] ship");
+  });
+
+  it("keeps a quote's marks in front of a new box", () => {
+    expect(apply(state("> quote"), taskChange(state("> quote")))?.doc).toBe("> - [ ] quote");
+    expect(apply(state("> - item"), taskChange(state("> - item")))?.doc).toBe("> - [ ] item");
   });
 });
 
@@ -46,10 +54,16 @@ describe("nesting list items", () => {
     expect(apply(start, listIndentChange(start, 1))?.doc).toBe("1. one\n   2. two");
   });
 
-  it("keeps the first item where it is and takes Tab only on list lines", () => {
-    const first = state("- one");
-    expect(apply(first, listIndentChange(first, 1))?.doc).toBe("- one");
+  it("lets Tab move focus on with nowhere to nest, and on lines that are not a list", () => {
+    expect(listIndentChange(state("- one"), 1)).toBeNull();
+    expect(listIndentChange(state("- one"), -1)).toBeNull();
     expect(listIndentChange(state("plain text"), 1)).toBeNull();
+  });
+
+  it("nests across the blank lines of a loose list", () => {
+    const doc = "- a\n\n- b";
+    const start = state(doc, doc.length);
+    expect(apply(start, listIndentChange(start, 1))?.doc).toBe("- a\n\n  - b");
   });
 
   it("lifts an item to its parent's level", () => {
@@ -69,6 +83,17 @@ describe("wrapping a selection", () => {
     expect(apply(inner, wrapChange(inner, "**"))?.doc).toBe(doc);
     const outer = state(wrapped.doc, 8, 16);
     expect(apply(outer, wrapChange(outer, "**"))?.doc).toBe(doc);
+  });
+
+  it("adds italic to bold rather than taking a star off it", () => {
+    const doc = "x **bold** y";
+    const inner = state(doc, 4, 8);
+    expect(apply(inner, wrapChange(inner, "*"))?.doc).toBe("x ***bold*** y");
+    const whole = state(doc, 2, 10);
+    expect(apply(whole, wrapChange(whole, "*"))?.doc).toBe("x ***bold*** y");
+    expect(apply(inner, wrapChange(inner, "**"))?.doc).toBe("x bold y");
+    const both = state("***both***", 3, 7);
+    expect(apply(both, wrapChange(both, "*"))?.doc).toBe("**both**");
   });
 
   it("puts the cursor between the marks when nothing is selected", () => {
