@@ -6,7 +6,7 @@ export const look = EditorView.theme({
   "&": { height: "100%", color: "var(--fg2)", backgroundColor: "transparent" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--font-sans)", fontSize: "13px", lineHeight: "1.6" },
-  ".cm-content": { padding: "12px 10px 40px", caretColor: "var(--accent)" },
+  ".cm-content": { padding: "12px 6px 40px", caretColor: "var(--accent)" },
   ".cm-line": { padding: "0 6px" },
   ".cm-cursor, .cm-dropCursor": { borderLeft: "1.5px solid var(--accent)" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
