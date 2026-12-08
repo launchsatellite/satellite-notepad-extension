@@ -1,0 +1,87 @@
+import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
+import { describe, expect, it } from "vitest";
+import { linkChange, listIndentChange, taskChange, wrapChange } from "../src/commands.ts";
+
+function state(doc: string, anchor = 0, head = anchor) {
+  return EditorState.create({
+    doc,
+    selection: EditorSelection.single(anchor, head),
+    extensions: EditorState.allowMultipleSelections.of(true),
+  });
+}
+
+function apply(start: EditorState, spec: TransactionSpec | null) {
+  if (spec === null) return null;
+  const next = start.update(spec).state;
+  const { from, to } = next.selection.main;
+  return { doc: next.doc.toString(), from, to };
+}
+
+describe("tasks from the keyboard", () => {
+  it("ticks a task, gives a list item a box and turns a plain line into a task", () => {
+    expect(apply(state("- [ ] ship", 4), taskChange(state("- [ ] ship", 4)))?.doc).toBe(
+      "- [x] ship",
+    );
+    expect(apply(state("1. ship"), taskChange(state("1. ship")))?.doc).toBe("1. [ ] ship");
+    expect(apply(state("  ship"), taskChange(state("  ship")))?.doc).toBe("  - [ ] ship");
+  });
+
+  it("works on every line a selection touches", () => {
+    const start = state("- [ ] a\n- [x] b", 0, 12);
+    expect(apply(start, taskChange(start))?.doc).toBe("- [x] a\n- [ ] b");
+  });
+});
+
+describe("nesting list items", () => {
+  it("nests an item under its sibling's text and brings its children along", () => {
+    const doc = "- one\n- two\n  - child\n- three";
+    const start = state(doc, doc.indexOf("two"));
+    expect(apply(start, listIndentChange(start, 1))?.doc).toBe(
+      "- one\n  - two\n    - child\n- three",
+    );
+  });
+
+  it("nests under a numbered sibling by the width of its number", () => {
+    const start = state("1. one\n2. two", 9);
+    expect(apply(start, listIndentChange(start, 1))?.doc).toBe("1. one\n   2. two");
+  });
+
+  it("keeps the first item where it is and takes Tab only on list lines", () => {
+    const first = state("- one");
+    expect(apply(first, listIndentChange(first, 1))?.doc).toBe("- one");
+    expect(listIndentChange(state("plain text"), 1)).toBeNull();
+  });
+
+  it("lifts an item to its parent's level", () => {
+    const doc = "- one\n  - two\n    - deep";
+    const start = state(doc, doc.indexOf("two"));
+    expect(apply(start, listIndentChange(start, -1))?.doc).toBe("- one\n- two\n  - deep");
+  });
+});
+
+describe("wrapping a selection", () => {
+  it("wraps, then unwraps from either side", () => {
+    const doc = "make it bold";
+    const start = state(doc, 8, 12);
+    const wrapped = apply(start, wrapChange(start, "**"))!;
+    expect(wrapped).toEqual({ doc: "make it **bold**", from: 10, to: 14 });
+    const inner = state(wrapped.doc, wrapped.from, wrapped.to);
+    expect(apply(inner, wrapChange(inner, "**"))?.doc).toBe(doc);
+    const outer = state(wrapped.doc, 8, 16);
+    expect(apply(outer, wrapChange(outer, "**"))?.doc).toBe(doc);
+  });
+
+  it("puts the cursor between the marks when nothing is selected", () => {
+    const start = state("a ", 2);
+    expect(apply(start, wrapChange(start, "*"))).toEqual({ doc: "a **", from: 3, to: 3 });
+  });
+
+  it("turns a selection into a link and selects its address", () => {
+    const start = state("see docs", 4, 8);
+    expect(apply(start, linkChange(start, "https://x.test"))).toEqual({
+      doc: "see [docs](https://x.test)",
+      from: 11,
+      to: 25,
+    });
+  });
+});
