@@ -4,7 +4,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { notepadMarkdown } from "./language.ts";
-import { linkAt, livePreview } from "./live-preview.ts";
+import { linkAt, livePreview, syncFocus } from "./live-preview.ts";
 import { look } from "./look.ts";
 import { notepadKeymap, pasteLink } from "./commands.ts";
 import { createNote, type Status } from "./note.ts";
@@ -55,8 +55,10 @@ async function start() {
     parent: host,
     state: EditorState.create({ extensions: extensions() }),
   });
-  const reset = (text: string) =>
+  const reset = (text: string) => {
     view.setState(EditorState.create({ doc: text, extensions: extensions() }));
+    syncFocus(view);
+  };
 
   const say = (text: string, forMs?: number) => {
     clearTimeout(readoutTimer);
@@ -64,12 +66,19 @@ async function start() {
     if (forMs) readoutTimer = setTimeout(() => (readout.textContent = ""), forMs);
   };
 
+  // The header names a project only once its note is in the editor, so the last note never shows
+  // under the next project's name while it loads or fails to.
+  let opening = "";
+  let holdsOpening = false;
+
   const show = (status: Status) => {
     const wasEditable = editable;
     editable = status === "ready" || status === "saved" || status === "unsaved";
     if (editable !== wasEditable) reset(view.state.doc.toString());
+    if (editable) holdsOpening = true;
+    if (status !== "loading") project.textContent = opening;
     empty.hidden = status !== "no-project";
-    host.hidden = status === "no-project";
+    host.hidden = status === "no-project" || (status === "unreadable" && !holdsOpening);
     head.hidden = status === "no-project";
     if (status === "saved") say("SAVED", SAVED_FOR);
     else if (status === "unsaved") say("NOT SAVED");
@@ -84,7 +93,8 @@ async function start() {
   });
 
   const open = (context: SatelliteContext) => {
-    project.textContent = context.project?.name ?? "";
+    opening = context.project?.name ?? "";
+    holdsOpening = false;
     note.open(context.project?.id ?? null);
   };
   satellite.onContext(open);

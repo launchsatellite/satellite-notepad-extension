@@ -137,6 +137,11 @@ describe("task toggle", () => {
     expect(toggleTask(EditorState.create({ doc: "- ship" }), 2)).toBeNull();
   });
 
+  it("finds a task behind an indented quote", () => {
+    const quoted = EditorState.create({ doc: ">   - [ ] item" });
+    expect(quoted.update(toggleTask(quoted, 0)!).state.doc.toString()).toBe(">   - [x] item");
+  });
+
   it("finds the task from anywhere on its line", () => {
     const nested = EditorState.create({ doc: "  1. [ ] ship it" });
     expect(nested.update(toggleTask(nested, 0)!).state.doc.toString()).toBe("  1. [x] ship it");
@@ -168,11 +173,28 @@ describe("tables and images", () => {
           ["a", "b"],
           ["1", "x | y"],
         ],
+        align: [null, null],
       },
     ]);
     expect(found.some((p) => p.kind === "line" && p.cls === "cm-np-table")).toBe(false);
     expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-image")).toBe(true);
     expect(found.some((p) => p.kind === "mark" && p.cls === "cm-np-link")).toBe(false);
+  });
+
+  it("keeps alignment, cuts rows to the header and splits after an even run of backslashes", () => {
+    const { state } = setup("| a | b |\n| :-: | --: |\n| x \\\\| y | z |");
+    expect(tables(state, new Set())[0]).toMatchObject({
+      rows: [
+        ["a", "b"],
+        ["x \\\\", "y"],
+      ],
+      align: ["center", "right"],
+    });
+  });
+
+  it("leaves a table with formatting in its cells as styled text", () => {
+    const { state } = setup("| a | b |\n| - | - |\n| **1** | 2 |");
+    expect(tables(state, new Set())).toEqual([]);
   });
 
   it("leaves a table inside a quote as text", () => {

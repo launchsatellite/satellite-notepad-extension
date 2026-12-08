@@ -1,6 +1,8 @@
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { linkChange, listIndentChange, taskChange, wrapChange } from "../src/commands.ts";
+import { ensureSyntaxTree } from "@codemirror/language";
+import { linkChange, linkText, listIndentChange, taskChange, wrapChange } from "../src/commands.ts";
+import { notepadMarkdown } from "../src/language.ts";
 
 function state(doc: string, anchor = 0, head = anchor) {
   return EditorState.create({
@@ -8,6 +10,16 @@ function state(doc: string, anchor = 0, head = anchor) {
     selection: EditorSelection.single(anchor, head),
     extensions: EditorState.allowMultipleSelections.of(true),
   });
+}
+
+function parsed(doc: string, anchor = 0) {
+  const start = EditorState.create({
+    doc,
+    selection: { anchor },
+    extensions: notepadMarkdown(),
+  });
+  ensureSyntaxTree(start, start.doc.length, 5000);
+  return start;
 }
 
 function apply(start: EditorState, spec: TransactionSpec | null) {
@@ -40,7 +52,29 @@ describe("tasks from the keyboard", () => {
   });
 });
 
+describe("code stays as written", () => {
+  it("never ticks or nests a list inside a fenced block", () => {
+    const doc = "```\n- [ ] one\n- two\n```";
+    expect(taskChange(parsed(doc, 6))).toBeNull();
+    expect(listIndentChange(parsed(doc, doc.indexOf("two")), 1)).toBeNull();
+  });
+});
+
 describe("nesting list items", () => {
+  it("finds the sibling above through its continuation lines", () => {
+    const doc = "- one\n  continued\n- two";
+    const start = state(doc, doc.length);
+    expect(apply(start, listIndentChange(start, 1))?.doc).toBe("- one\n  continued\n  - two");
+  });
+
+  it("brings children along across blank lines", () => {
+    const doc = "- one\n- two\n\n  - child\n- three";
+    const start = state(doc, doc.indexOf("two"));
+    expect(apply(start, listIndentChange(start, 1))?.doc).toBe(
+      "- one\n  - two\n\n    - child\n- three",
+    );
+  });
+
   it("nests an item under its sibling's text and brings its children along", () => {
     const doc = "- one\n- two\n  - child\n- three";
     const start = state(doc, doc.indexOf("two"));
@@ -99,6 +133,11 @@ describe("wrapping a selection", () => {
   it("puts the cursor between the marks when nothing is selected", () => {
     const start = state("a ", 2);
     expect(apply(start, wrapChange(start, "*"))).toEqual({ doc: "a **", from: 3, to: 3 });
+  });
+
+  it("keeps brackets in a label as text and fences an address that has them", () => {
+    expect(linkText("a]b", "https://x.test/a)b").link).toBe("[a\\]b](<https://x.test/a)b>)");
+    expect(linkText("plain", "https://x.test").link).toBe("[plain](https://x.test)");
   });
 
   it("turns a selection into a link and selects its address", () => {

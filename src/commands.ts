@@ -49,15 +49,15 @@ export function taskChange(state: EditorState): TransactionSpec | null {
   const changes = [];
   for (const n of selectedLines(state)) {
     const line = state.doc.line(n);
+    const prefix = quotePrefix.exec(line.text)![0].length;
+    if (insideAny(state, line.from + prefix, blockCode)) continue;
     const toggle = toggleTask(state, line.from);
     if (toggle) {
       changes.push(toggle.changes);
       continue;
     }
-    const prefix = quotePrefix.exec(line.text)![0].length;
     const rest = line.text.slice(prefix);
     if (rest.trim() === "" || rest.startsWith("#")) continue;
-    if (insideAny(state, line.from + prefix, blockCode)) continue;
     const list = listAt(rest);
     if (list) changes.push({ from: line.from + prefix + list.content, insert: "[ ] " });
     else changes.push({ from: line.from + prefix + indentOf(rest), insert: "- [ ] " });
@@ -69,7 +69,9 @@ export function taskChange(state: EditorState): TransactionSpec | null {
 export function listIndentChange(state: EditorState, direction: 1 | -1): TransactionSpec | null {
   const doc = state.doc;
   const lines = selectedLines(state);
-  const firstList = lines.find((n) => listAt(doc.line(n).text));
+  const firstList = lines.find(
+    (n) => listAt(doc.line(n).text) && !insideAny(state, doc.line(n).from, blockCode),
+  );
   if (firstList === undefined) return null;
   const own = listAt(doc.line(firstList).text)!;
 
@@ -79,7 +81,9 @@ export function listIndentChange(state: EditorState, direction: 1 | -1): Transac
     if (text.trim() === "") continue;
     const above = listAt(text);
     if (!above) {
-      if (indentOf(text) < own.indent || direction === 1) break;
+      // A deeper line continues the item above it, anything else ends the search.
+      const indent = indentOf(text);
+      if (indent < own.indent || (direction === 1 && indent === own.indent)) break;
       continue;
     }
     if (direction === 1) {
@@ -102,7 +106,7 @@ export function listIndentChange(state: EditorState, direction: 1 | -1): Transac
   let end = last;
   while (end < doc.lines) {
     const text = doc.line(end + 1).text;
-    if (text.trim() === "" || indentOf(text) <= lastIndent) break;
+    if (text.trim() !== "" && indentOf(text) <= lastIndent) break;
     end++;
   }
 
@@ -166,17 +170,23 @@ export function wrapChange(state: EditorState, mark: string): TransactionSpec {
   });
 }
 
+// A label keeps its brackets as text, and an address with brackets or spaces goes in angle brackets.
+export function linkText(label: string, url: string) {
+  const text = label.replace(/[[\]\\]/g, (char) => `\\${char}`);
+  const address = /[()<>\s]/.test(url) ? `<${url.replace(/[<>]/g, encodeURIComponent)}>` : url;
+  return { text, address, link: `[${text}](${address})` };
+}
+
 // Turns each selection into a link and selects where its address goes.
 export function linkChange(state: EditorState, url = ""): TransactionSpec {
   return state.changeByRange((range) => {
-    const text = state.sliceDoc(range.from, range.to);
-    const insert = `[${text}](${url})`;
+    const { text, address, link } = linkText(state.sliceDoc(range.from, range.to), url);
     const at = range.from + text.length + 3;
     return {
-      changes: { from: range.from, to: range.to, insert },
+      changes: { from: range.from, to: range.to, insert: link },
       range: range.empty
         ? EditorSelection.cursor(range.from + 1)
-        : EditorSelection.range(at, at + url.length),
+        : EditorSelection.range(at, at + address.length),
     };
   });
 }
@@ -210,8 +220,7 @@ export const pasteLink = EditorView.domEventHandlers({
       return false;
     event.preventDefault();
     const spec = view.state.changeByRange((range) => {
-      const label = view.state.sliceDoc(range.from, range.to);
-      const insert = `[${label}](${text})`;
+      const insert = linkText(view.state.sliceDoc(range.from, range.to), text).link;
       return {
         changes: { from: range.from, to: range.to, insert },
         range: EditorSelection.cursor(range.from + insert.length),

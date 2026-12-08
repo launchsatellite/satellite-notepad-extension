@@ -38,7 +38,7 @@ const inlineStyles: Record<string, string> = {
 };
 
 const inlineMarks = new Set(["EmphasisMark", "StrikethroughMark", "HighlightMark"]);
-const taskLine = /^(\s*(?:>\s?)*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/;
+const taskLine = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/;
 
 export function activeLines(state: EditorState, focused: boolean): Set<number> {
   const lines = new Set<number>();
@@ -56,10 +56,22 @@ function touches(state: EditorState, node: { from: number; to: number }, active:
   return false;
 }
 
-// A table drawn as a grid starts its lines, so one inside a quote or list item stays as text.
-function drawsAsGrid(state: EditorState, node: { from: number; to: number }, active: Set<number>) {
+const inlineMarkup = new Set([...Object.keys(inlineStyles), "Link", "Autolink", "URL", "Image"]);
+
+// A table draws as a grid only when it starts its lines and holds plain text, so one inside a
+// quote, or with formatting in its cells, stays as styled text.
+function drawsAsGrid(state: EditorState, node: SyntaxNode, active: Set<number>) {
   const line = state.doc.lineAt(node.from);
-  return /^\s*$/.test(state.sliceDoc(line.from, node.from)) && !touches(state, node, active);
+  if (!/^\s*$/.test(state.sliceDoc(line.from, node.from))) return false;
+  if (touches(state, node, active)) return false;
+  let plain = true;
+  node.toTree().iterate({
+    enter: ({ name }) => {
+      if (inlineMarkup.has(name)) plain = false;
+      return plain;
+    },
+  });
+  return plain;
 }
 
 function listDepth(item: SyntaxNode): number {
@@ -213,26 +225,55 @@ export function linkAt(state: EditorState, pos: number): string | null {
   return null;
 }
 
-export function tableCells(line: string): string[] {
-  const trimmed = line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/(?<!\\)\|$/, "");
-  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
+export type Align = "left" | "center" | "right" | null;
+
+export interface Table {
+  from: number;
+  to: number;
+  rows: string[][];
+  align: Align[];
 }
 
-export function tables(state: EditorState, active: Set<number>) {
-  const out: { from: number; to: number; rows: string[][] }[] = [];
+// Splits a row at its pipes, where a pipe after an odd run of backslashes is text.
+export function tableCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let slashes = 0;
+  for (const char of line.trim()) {
+    if (char === "|" && slashes % 2 === 0) {
+      cells.push(cell);
+      cell = "";
+    } else cell += char;
+    slashes = char === "\\" ? slashes + 1 : 0;
+  }
+  cells.push(cell);
+  if (cells[0]!.trim() === "") cells.shift();
+  if (cells.length > 0 && cells[cells.length - 1]!.trim() === "") cells.pop();
+  return cells.map((each) => each.trim().replace(/\\\|/g, "|"));
+}
+
+function alignOf(cell: string): Align {
+  const left = cell.startsWith(":");
+  const right = cell.endsWith(":");
+  return left && right ? "center" : right ? "right" : left ? "left" : null;
+}
+
+export function tables(state: EditorState, active: Set<number>): Table[] {
+  const out: Table[] = [];
   syntaxTree(state).iterate({
     enter: ({ name, node }) => {
       if (name !== "Table") return undefined;
       if (drawsAsGrid(state, node, active)) {
         const first = state.doc.lineAt(node.from);
         const last = state.doc.lineAt(node.to);
-        const rows: string[][] = [];
-        for (let n = first.number; n <= last.number; n++)
-          if (n !== first.number + 1) rows.push(tableCells(state.doc.line(n).text));
-        out.push({ from: first.from, to: last.to, rows });
+        const header = tableCells(first.text);
+        const align = tableCells(state.doc.line(first.number + 1).text)
+          .slice(0, header.length)
+          .map(alignOf);
+        const rows = [header];
+        for (let n = first.number + 2; n <= last.number; n++)
+          rows.push(tableCells(state.doc.line(n).text).slice(0, header.length));
+        out.push({ from: first.from, to: last.to, rows, align });
       }
       return false;
     },
@@ -303,23 +344,27 @@ class TextWidget extends WidgetType {
 
 class TableWidget extends WidgetType {
   readonly rows: string[][];
-  constructor(rows: string[][]) {
+  readonly align: Align[];
+  constructor(rows: string[][], align: Align[]) {
     super();
     this.rows = rows;
+    this.align = align;
   }
   override eq(other: TableWidget) {
-    return JSON.stringify(other.rows) === JSON.stringify(this.rows);
+    return JSON.stringify([other.rows, other.align]) === JSON.stringify([this.rows, this.align]);
   }
   override toDOM(view: EditorView) {
     const wrap = document.createElement("div");
     wrap.className = "cm-np-grid";
     const table = document.createElement("table");
-    const width = Math.max(...this.rows.map((row) => row.length));
+    const width = this.rows[0]?.length ?? 0;
     this.rows.forEach((row, index) => {
       const tr = document.createElement("tr");
       for (let i = 0; i < width; i++) {
         const cell = document.createElement(index === 0 ? "th" : "td");
         cell.textContent = row[i] ?? "";
+        const align = this.align[i];
+        if (align) cell.style.textAlign = align;
         tr.append(cell);
       }
       table.append(tr);
@@ -376,6 +421,11 @@ function build(view: EditorView): DecorationSet {
 
 const setFocus = StateEffect.define<boolean>();
 
+// A replaced state starts unfocused while the editor may still hold focus, so say which it is.
+export function syncFocus(view: EditorView) {
+  view.dispatch({ effects: setFocus.of(view.hasFocus) });
+}
+
 const focused = StateField.define<boolean>({
   create: () => false,
   update(value, tr) {
@@ -387,8 +437,8 @@ const focused = StateField.define<boolean>({
 function tableDecorations(state: EditorState): DecorationSet {
   const active = activeLines(state, state.field(focused));
   return Decoration.set(
-    tables(state, active).map(({ from, to, rows }) =>
-      Decoration.replace({ widget: new TableWidget(rows), block: true }).range(from, to),
+    tables(state, active).map(({ from, to, rows, align }) =>
+      Decoration.replace({ widget: new TableWidget(rows, align), block: true }).range(from, to),
     ),
   );
 }
